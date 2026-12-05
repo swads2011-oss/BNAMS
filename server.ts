@@ -1,7 +1,9 @@
 import express from 'express';
+import http from 'http';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
+import viteConfig from './vite.config';
 import { INITIAL_BASE_ACCOUNTS, INITIAL_APPLICATIONS, INITIAL_GENFORMS } from './src/data/initialData';
 import { findMatchingGenformRecord } from './src/utils/genformVerification';
 import { toEnglishDigits } from './src/utils/genformGenerator';
@@ -87,6 +89,7 @@ let store = loadStore();
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
 
   // Allow larger payloads for base64 uniform photos & scanned signature images
   app.use(express.json({ limit: '30mb' }));
@@ -372,8 +375,21 @@ async function startServer() {
   const isDev = process.env.NODE_ENV !== 'production';
 
   if (isDev) {
+    const resolvedUserConfig =
+      typeof viteConfig === 'function'
+        ? await viteConfig({ mode: process.env.NODE_ENV || 'development', command: 'serve' })
+        : viteConfig;
+    const isHmrDisabled =
+      process.env.DISABLE_HMR === 'true' || resolvedUserConfig?.server?.hmr === false;
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      ...resolvedUserConfig,
+      configFile: false,
+      server: {
+        ...resolvedUserConfig?.server,
+        middlewareMode: { server: httpServer },
+        ws: { server: httpServer },
+        hmr: isHmrDisabled ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -385,7 +401,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[Cloud Server] Bangladesh Navy Portal running on http://0.0.0.0:${PORT}`);
     console.log(`[Cloud Server] Persistent cloud storage: ${DATA_FILE}`);
   });

@@ -103,7 +103,7 @@ const DIRECT_GENFORM_PRESETS: DirectPreset[] = [
     labelBn: 'রসদ ভাতা (MLR) মঞ্জুর',
     category: 'other',
     categoryTitleBn: 'রসদ ভাতা (MLR) মঞ্জুর',
-    officerParagraphs: ['রসদ ভাতা মঞ্জুর করা হইল'],
+    officerParagraphs: ['Granted Messing & Living Ration (MLR).'],
     sailorParagraphs: ['রসদ ভাতা মঞ্জুর করা হইল'],
     mlrStatus: 'granted',
   },
@@ -112,7 +112,7 @@ const DIRECT_GENFORM_PRESETS: DirectPreset[] = [
     labelBn: 'রসদ ভাতা (MLR) বাতিল',
     category: 'other',
     categoryTitleBn: 'রসদ ভাতা (MLR) বাতিল',
-    officerParagraphs: ['রসদ ভাতা বাতিল করা হইল'],
+    officerParagraphs: ['Cancelled Messing & Living Ration (MLR).'],
     sailorParagraphs: ['রসদ ভাতা বাতিল করা হইল'],
     mlrStatus: 'cancelled',
   },
@@ -366,7 +366,128 @@ export const DirectGenformIssuerModal: React.FC<DirectGenformIssuerModalProps> =
   const buildDocumentsToIssue = (): OfficialGenformDocument[] => {
     if (selectedPersonnel.length === 0) return [];
     const cleanParagraphs = paragraphs.map((p) => p.trim()).filter(Boolean);
-    const finalParagraphs =
+    const activePreset = DIRECT_GENFORM_PRESETS.find((p) => p.id === selectedPresetId);
+
+    const cycle = getAnnualCycle(targetSignYear);
+    const amPm = timeType === 'সকাল' ? 'AM' : 'PM';
+    const signDateValue = signDateIso || todayIso;
+
+    if (issuanceMode === 'joint' || selectedPersonnel.length === 1) {
+      const officerGroup = selectedPersonnel.filter((p) => p.type === 'officer');
+      const sailorGroup = selectedPersonnel.filter((p) => p.type !== 'officer');
+      const branchGroups = [
+        ...(officerGroup.length > 0
+          ? [{ isOff: true, list: officerGroup }]
+          : []),
+        ...(sailorGroup.length > 0
+          ? [{ isOff: false, list: sailorGroup }]
+          : []),
+      ];
+
+      const isMixedBothBranches = officerGroup.length > 0 && sailorGroup.length > 0;
+      const workingList = [...existingGenforms];
+
+      return branchGroups.map(({ isOff, list }, gIdx) => {
+        const lead = list[0];
+        const manualTrim = isManualSerial ? serialOverride.trim() : '';
+        const manualMatchesBranch =
+          manualTrim &&
+          ((isOff && manualTrim.startsWith('O/')) || (!isOff && !manualTrim.startsWith('O/')));
+
+        const slNo = manualMatchesBranch
+          ? manualTrim
+          : calculateNextGenformSerial(
+              isOff ? 'officer' : 'sailor',
+              workingList,
+              targetSignYear
+            ).serial;
+
+        const prefixType: 'O/' | 'নৌ/' = isOff ? 'O/' : 'নৌ/';
+        const effDmy = formatDateDMY(effectiveDateIso, !isOff) || effectiveDateIso;
+
+        // When both Officers & Sailors are selected together in "All" scope and user used a preset,
+        // ensure Officer Genform gets English paragraphs & Sailor Genform gets Bengali paragraphs.
+        let groupParagraphs = cleanParagraphs;
+        if (isMixedBothBranches && activePreset) {
+          const matchesSailorPreset =
+            JSON.stringify(cleanParagraphs) === JSON.stringify(activePreset.sailorParagraphs);
+          const matchesOfficerPreset =
+            JSON.stringify(cleanParagraphs) === JSON.stringify(activePreset.officerParagraphs);
+          if (isOff && matchesSailorPreset) {
+            groupParagraphs = [...activePreset.officerParagraphs];
+          } else if (!isOff && matchesOfficerPreset) {
+            groupParagraphs = [...activePreset.sailorParagraphs];
+          }
+        }
+        const finalParagraphs =
+          groupParagraphs.length > 0
+            ? groupParagraphs
+            : [
+                isOff
+                  ? 'Administrative order promulgated as directed.'
+                  : 'প্রশাসনিক আদেশ জারি করা হইল।',
+              ];
+
+        const groupMembers: GenformGroupMember[] = list.map((p) => ({
+          pNo: p.pNo,
+          nameBn: p.nameBn || p.nameEn || '',
+          nameEn: p.nameEn || p.nameBn || '',
+          rankBn: p.rankBn || p.rank || '',
+          rankEn: p.rankEn || p.rank || '',
+        }));
+
+        const isMulti = list.length > 1;
+        const leadRankOfficer = lead.rankEn
+          ? lead.rankEn.includes('BN')
+            ? lead.rankEn
+            : `${lead.rankEn}, BN`
+          : lead.rank || 'Officer BN';
+
+        const jointDoc: OfficialGenformDocument = {
+          id: `gf_direct_${Date.now()}_${gIdx}_${Math.random().toString(36).slice(2, 6)}`,
+          formNoBn: 'বাঃ নৌঃ - ২৩৮',
+          formRefBn: 'এফ (পিএ)-২৩',
+          pNo: lead.pNo,
+          nameEn: (lead.nameEn || lead.nameBn).toUpperCase(),
+          nameBn: lead.nameBn || lead.nameEn,
+          genformSlNo: slNo,
+          prefixType,
+          rankWithDecorations: isOff
+            ? leadRankOfficer
+            : lead.rankBn || lead.rank || 'নাবিক',
+          paragraphs: finalParagraphs,
+          timeType,
+          effectiveDateTime: `${amPm} ${effDmy}`,
+          signatoryName: signatoryName.trim() || 'মোঃ শরিফুল হক খান',
+          signatoryRank: signatoryRank.trim() || 'লেঃ কমান্ডার বিএন',
+          signatoryRole: signatoryRole.trim() || 'জেনফর্ম ইস্যু কর্মকর্তা',
+          signatureImageUrl: signatureImageUrl || undefined,
+          shipOrBaseBn:
+            (shipOrBaseBn || lead.baseUnitBn || 'বাঃ নৌঃ জাঃ নির্ভীক').split('(')[0].trim(),
+          signDate: signDateValue,
+          annualCycle: isOff ? cycle.cycleEn : cycle.cycleBn,
+          annualCycleYear: targetSignYear,
+          groupMembers,
+          category,
+          categoryTitleBn: isMulti
+            ? `${categoryTitleBn || CATEGORY_TITLES_BN[category]} (${toBengaliDigits(
+                list.length
+              )} জন যৌথ)`
+            : categoryTitleBn || CATEGORY_TITLES_BN[category],
+          publishedAt: new Date().toISOString(),
+          mlrStatus: mlrStatus !== 'none' ? mlrStatus : undefined,
+          mlrEffectiveDate: mlrStatus !== 'none' ? effectiveDateIso : undefined,
+        };
+
+        workingList.unshift(jointDoc);
+        return jointDoc;
+      });
+    }
+
+    // Individual sequential Genforms for each selected member
+    const workingList = [...existingGenforms];
+    const docs: OfficialGenformDocument[] = [];
+    const finalIndividualParagraphs =
       cleanParagraphs.length > 0
         ? cleanParagraphs
         : [
@@ -374,81 +495,6 @@ export const DirectGenformIssuerModal: React.FC<DirectGenformIssuerModalProps> =
               ? 'Administrative order promulgated as directed.'
               : 'প্রশাসনিক আদেশ জারি করা হইল।',
           ];
-
-    const cycle = getAnnualCycle(targetSignYear);
-    const amPm = timeType === 'সকাল' ? 'AM' : 'PM';
-    const isJointOfficer = selectedPersonnel.every((p) => p.type === 'officer');
-    const effDmy = formatDateDMY(effectiveDateIso, !isJointOfficer) || effectiveDateIso;
-    const signDateValue = signDateIso || todayIso;
-
-    if (issuanceMode === 'joint' || selectedPersonnel.length === 1) {
-      const lead = selectedPersonnel[0];
-      const slNo = activeSerialNo;
-      const prefixType: 'O/' | 'নৌ/' = slNo.startsWith('O/')
-        ? 'O/'
-        : isJointOfficer
-        ? 'O/'
-        : 'নৌ/';
-
-      const groupMembers: GenformGroupMember[] = selectedPersonnel.map((p) => ({
-        pNo: p.pNo,
-        nameBn: p.nameBn || p.nameEn || '',
-        nameEn: p.nameEn || p.nameBn || '',
-        rankBn: p.rankBn || p.rank || '',
-        rankEn: p.rankEn || p.rank || '',
-      }));
-
-      const isMulti = selectedPersonnel.length > 1;
-      const isMoreThanFive = selectedPersonnel.length > 5;
-
-      const jointDoc: OfficialGenformDocument = {
-        id: `gf_direct_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        formNoBn: 'বাঃ নৌঃ - ২৩৮',
-        formRefBn: 'এফ (পিএ)-২৩',
-        pNo: lead.pNo,
-        nameEn: isMoreThanFive
-          ? 'অপর পৃষ্ঠা দ্রষ্টব্য'
-          : lead.nameEn || lead.nameBn,
-        nameBn: isMoreThanFive
-          ? 'অপর পৃষ্ঠা দ্রষ্টব্য'
-          : lead.nameBn || lead.nameEn,
-        genformSlNo: slNo,
-        prefixType,
-        rankWithDecorations: isMoreThanFive
-          ? 'অপর পৃষ্ঠা দ্রষ্টব্য'
-          : isJointOfficer
-          ? lead.rankEn || lead.rank || 'Officer BN'
-          : lead.rankBn || lead.rank || 'নাবিক',
-        paragraphs: finalParagraphs,
-        timeType,
-        effectiveDateTime: `${amPm} ${effDmy}`,
-        signatoryName: signatoryName.trim() || 'মোঃ শরিফুল হক খান',
-        signatoryRank: signatoryRank.trim() || 'লেঃ কমান্ডার বিএন',
-        signatoryRole: signatoryRole.trim() || 'জেনফর্ম ইস্যু কর্মকর্তা',
-        signatureImageUrl: signatureImageUrl || undefined,
-        shipOrBaseBn:
-          (shipOrBaseBn || lead.baseUnitBn || 'বাঃ নৌঃ জাঃ নির্ভীক').split('(')[0].trim(),
-        signDate: signDateValue,
-        annualCycle: cycle.cycleBn,
-        annualCycleYear: targetSignYear,
-        groupMembers,
-        category,
-        categoryTitleBn: isMulti
-          ? `${categoryTitleBn || CATEGORY_TITLES_BN[category]} (${toBengaliDigits(
-              selectedPersonnel.length
-            )} জন যৌথ)`
-          : categoryTitleBn || CATEGORY_TITLES_BN[category],
-        publishedAt: new Date().toISOString(),
-        mlrStatus: mlrStatus !== 'none' ? mlrStatus : undefined,
-        mlrEffectiveDate: mlrStatus !== 'none' ? effectiveDateIso : undefined,
-      };
-
-      return [jointDoc];
-    }
-
-    // Individual sequential Genforms for each selected member
-    const workingList = [...existingGenforms];
-    const docs: OfficialGenformDocument[] = [];
 
     selectedPersonnel.forEach((person, index) => {
       const personIsOfficer = person.type === 'officer';
@@ -476,7 +522,7 @@ export const DirectGenformIssuerModal: React.FC<DirectGenformIssuerModalProps> =
         formNoBn: 'বাঃ নৌঃ - ২৩৮',
         formRefBn: 'এফ (পিএ)-২৩',
         pNo: person.pNo,
-        nameEn: person.nameEn || person.nameBn,
+        nameEn: (person.nameEn || person.nameBn).toUpperCase(),
         nameBn: person.nameBn || person.nameEn,
         genformSlNo: slNo,
         prefixType,
@@ -492,7 +538,7 @@ export const DirectGenformIssuerModal: React.FC<DirectGenformIssuerModalProps> =
             rankEn: person.rankEn || person.rank || '',
           },
         ],
-        paragraphs: finalParagraphs,
+        paragraphs: finalIndividualParagraphs,
         timeType,
         effectiveDateTime: `${amPm} ${personEffDmy}`,
         signatoryName: signatoryName.trim() || 'মোঃ শরিফুল হক খান',
@@ -814,7 +860,7 @@ export const DirectGenformIssuerModal: React.FC<DirectGenformIssuerModalProps> =
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-mono font-bold text-blue-950 bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">
                                 {person.type === 'officer'
-                                  ? `O.No ${person.pNo}`
+                                  ? `P.No ${person.pNo}`
                                   : `সঃ ${person.pNo}`}
                               </span>
                               <span className="font-bold text-slate-900 truncate">
@@ -905,6 +951,35 @@ export const DirectGenformIssuerModal: React.FC<DirectGenformIssuerModalProps> =
                       </p>
                     </button>
                   </div>
+
+                  {selectedPersonnel.length > 0 && (
+                    <div
+                      className={`px-3 py-2 rounded-lg border text-[11px] font-semibold flex flex-wrap items-center justify-between gap-2 ${
+                        issuanceMode === 'joint' && selectedPersonnel.length > 5
+                          ? 'bg-amber-50 border-amber-300 text-amber-950'
+                          : issuanceMode === 'joint' && selectedPersonnel.length > 1
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                          : 'bg-blue-50 border-blue-200 text-blue-950'
+                      }`}
+                    >
+                      <span>
+                        {issuanceMode === 'individual' && selectedPersonnel.length > 1
+                          ? `নির্বাচিত বিধি: ${toBengaliDigits(selectedPersonnel.length)} জনের জন্য আলাদা ক্রমিক জেনফর্ম জারি হবে।`
+                          : selectedPersonnel.length === 1
+                          ? 'নির্বাচিত বিধি (১ জন): মূল ফরমের নির্দিষ্ট ঘরে ব্যক্তিগত নং, নাম ও পদবি বসবে।'
+                          : selectedPersonnel.length <= 5
+                          ? `নির্বাচিত বিধি (২–৫ জন): মোট ${toBengaliDigits(selectedPersonnel.length)} জনের নাম ও পদবি মূল জেনফর্মের মাঝের ঘরে সারি আকারে বসবে।`
+                          : `নির্বাচিত বিধি (৫ জনের অধিক — ${toBengaliDigits(selectedPersonnel.length)} জন): মূল জেনফর্মে "অপর পৃষ্ঠা দ্রষ্টব্য" লেখা থাকবে এবং সংযুক্ত তালিকায় সবার ক্রমিক / সঃ সংখ্যা / নাম ও পদবি প্রিন্ট হবে।`}
+                      </span>
+                      {issuanceMode === 'joint' &&
+                        selectedPersonnel.some((p) => p.type === 'officer') &&
+                        selectedPersonnel.some((p) => p.type !== 'officer') && (
+                          <span className="text-[10.5px] font-bold underline">
+                            কর্মকর্তা (O/) ও নাবিক (নৌ/) স্বয়ংক্রিয়ভাবে ২টি পৃথক যৌথ জেনফর্মে বিভক্ত হবে
+                          </span>
+                        )}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
                     <div>
@@ -1173,8 +1248,12 @@ export const DirectGenformIssuerModal: React.FC<DirectGenformIssuerModalProps> =
               {toBengaliDigits(selectedPersonnel.length)} জন
             </strong>{' '}
             ·{' '}
-            {issuanceMode === 'joint' || selectedPersonnel.length <= 1
-              ? `১টি জেনফর্ম (${activeSerialNo})`
+            {previewDocs.length <= 1
+              ? `১টি জেনফর্ম (${previewDocs[0]?.genformSlNo || activeSerialNo})`
+              : issuanceMode === 'joint'
+              ? `${toBengaliDigits(previewDocs.length)}টি যৌথ জেনফর্ম (${previewDocs
+                  .map((d) => d.genformSlNo)
+                  .join(', ')})`
               : `${toBengaliDigits(selectedPersonnel.length)}টি ক্রমিক জেনফর্ম (${activeSerialNo} থেকে শুরু)`}
           </div>
 

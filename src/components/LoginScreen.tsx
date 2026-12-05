@@ -12,6 +12,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { PWAInstallButton } from './PWAInstallButton';
 import navyBackgroundFleet from '../assets/images/navy_background_1791978565608.jpg';
 
 interface LoginScreenProps {
@@ -229,6 +230,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 : 'Verify Document Authenticity'}
             </button>
           )}
+
+          <PWAInstallButton variant="login" />
         </div>
       </main>
 

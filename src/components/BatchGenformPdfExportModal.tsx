@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { OfficialGenformDocument, UserRoleProfile } from '../types/navy';
-import { GenformDualCopySheet } from './GenformDualCopySheet';
+import {
+  GENFORM_ATTACHMENT_ROWS_PER_PAGE,
+  GenformDualCopySheet,
+} from './GenformDualCopySheet';
 import {
   consolidateGenformsBySerial,
   getGenformMembers,
@@ -137,6 +140,17 @@ export const BatchGenformPdfExportModal: React.FC<BatchGenformPdfExportModalProp
     dateRangeEnd,
   ]);
 
+  const totalPrintableSheets = useMemo(() => {
+    return matchedGenforms.reduce((sum, g) => {
+      const members = getGenformMembers(g);
+      const attachmentPages =
+        members.length > 5
+          ? Math.ceil(members.length / GENFORM_ATTACHMENT_ROWS_PER_PAGE)
+          : 0;
+      return sum + 1 + attachmentPages;
+    }, 0);
+  }, [matchedGenforms]);
+
   const monthNamesBn = [
     'জানুয়ারি (January)',
     'ফেব্রুয়ারি (February)',
@@ -209,7 +223,7 @@ export const BatchGenformPdfExportModal: React.FC<BatchGenformPdfExportModalProp
                   : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-300'
               }`}
             >
-              সম্পূর্ণ PDF পেজ ভিউ ({matchedGenforms.length}টি পাতা)
+              সম্পূর্ণ PDF পেজ ভিউ ({totalPrintableSheets}টি পাতা)
             </button>
           </div>
 
@@ -220,7 +234,7 @@ export const BatchGenformPdfExportModal: React.FC<BatchGenformPdfExportModalProp
               className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs rounded-lg shadow-sm transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4 text-emerald-100" />
-              PDF ডাউনলোড / প্রিন্ট করুন ({matchedGenforms.length}টি পাতা)
+              PDF ডাউনলোড / প্রিন্ট করুন ({totalPrintableSheets}টি পাতা)
             </button>
           </div>
         </div>
@@ -390,7 +404,7 @@ export const BatchGenformPdfExportModal: React.FC<BatchGenformPdfExportModalProp
                       {matchedGenforms.length}টি জেনফর্ম নির্বাচন সম্পন্ন হয়েছে
                     </span>
                     <span className="text-emerald-700 ml-1">
-                      (প্রিন্ট / PDF এ মোট {matchedGenforms.length}টি পৃষ্ঠা তৈরি হবে)
+                      (প্রিন্ট / PDF এ মোট {totalPrintableSheets}টি পৃষ্ঠা তৈরি হবে)
                     </span>
                   </div>
                 </div>
@@ -487,7 +501,7 @@ export const BatchGenformPdfExportModal: React.FC<BatchGenformPdfExportModalProp
             <div className="space-y-6">
               <div className="no-print bg-amber-50 border border-amber-300 rounded-xl p-4 text-xs text-amber-950 flex items-center justify-between">
                 <div>
-                  <span className="font-bold">লাইভ প্রিন্ট প্রিভিউ:</span> মোট {matchedGenforms.length}টি পৃষ্ঠা। প্রত্যেক পৃষ্ঠায় একই জেনফর্মের ২ কপি ১ ইঞ্চি ব্যবধানে সাজানো হয়েছে।
+                  <span className="font-bold">লাইভ প্রিন্ট প্রিভিউ:</span> মোট {matchedGenforms.length}টি জেনফর্ম ({totalPrintableSheets}টি পৃষ্ঠা)। প্রত্যেক মূল পৃষ্ঠায় একই জেনফর্মের ২ কপি এবং ৫+ সদস্যের ক্ষেত্রে সংযুক্ত তালিকা পৃষ্ঠা সাজানো হয়েছে।
                 </div>
                 <button
                   onClick={handlePrintBatch}

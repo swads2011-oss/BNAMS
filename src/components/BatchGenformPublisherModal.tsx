@@ -64,6 +64,18 @@ const CATEGORY_LABEL_BN: Record<ApplicationCategory, string> = {
   other: 'বিবিধ প্রশাসনিক আদেশ',
 };
 
+const CATEGORY_LABEL_EN: Record<ApplicationCategory, string> = {
+  transfer: 'Transfer & Posting',
+  temporary_transfer: 'Temporary Duty (TAD)',
+  leave: 'Leave Sanction',
+  marriage: 'Marriage & Family Allowance',
+  education: 'Children Education Allowance',
+  retirement: 'Retirement / LPR',
+  ta_da: 'TA / DA Sanction',
+  clothing: 'Clothing Exchange',
+  other: 'Administrative Order',
+};
+
 function formatSerialFromStart(
   prefix: 'O/' | 'নৌ/',
   startNum: number,
@@ -73,24 +85,33 @@ function formatSerialFromStart(
   return prefix === 'O/' ? `O/${num}` : `নৌ/${toBengaliDigits(num)}`;
 }
 
-function buildCombinedParagraphs(apps: Application[], existingGenforms: OfficialGenformDocument[]): string[] {
+function buildCombinedParagraphs(
+  apps: Application[],
+  existingGenforms: OfficialGenformDocument[],
+  rankType: 'officer' | 'sailor'
+): string[] {
   const uniqueCategories = new Set(apps.map((a) => a.category));
   const isMixedOrMulti = apps.length > 1;
   const collected: string[] = [];
   const seen = new Set<string>();
 
   apps.forEach((app) => {
+    const isOff = app.applicant.type === 'officer';
     const generated = generateGenformFromApplication(
       app,
-      app.applicant.type === 'officer' ? 'O/1' : 'নৌ/১',
+      isOff ? 'O/1' : 'নৌ/১',
       undefined,
       existingGenforms
     );
     const idPrefix =
       isMixedOrMulti && (uniqueCategories.size > 1 || generated.paragraphs.length > 0)
-        ? `[${app.applicant.type === 'officer' ? 'P.' : 'O.'}${app.applicant.pNo} ${app.applicant.rankBn} · ${
-            CATEGORY_LABEL_BN[app.category] || app.category
-          }] `
+        ? isOff
+          ? `[P.No ${app.applicant.pNo} ${app.applicant.rankEn || app.applicant.rankBn} · ${
+              CATEGORY_LABEL_EN[app.category] || app.category
+            }] `
+          : `[সঃ সংখ্যা ${toBengaliDigits(app.applicant.pNo)} ${app.applicant.rankBn || app.applicant.rankEn} · ${
+              CATEGORY_LABEL_BN[app.category] || app.category
+            }] `
         : '';
 
     generated.paragraphs.forEach((rawP) => {
@@ -104,7 +125,13 @@ function buildCombinedParagraphs(apps: Application[], existingGenforms: Official
     });
   });
 
-  return collected.length > 0 ? collected : ['নৌবাহিনীর বিধি মোতাবেক প্রয়োজনীয় আদেশ জারি করা হইল।'];
+  return collected.length > 0
+    ? collected
+    : [
+        rankType === 'officer'
+          ? 'Necessary order promulgated in accordance with Naval Regulations.'
+          : 'নৌবাহিনীর বিধি মোতাবেক প্রয়োজনীয় আদেশ জারি করা হইল।',
+      ];
 }
 
 export const BatchGenformPublisherModal: React.FC<BatchGenformPublisherModalProps> = ({
@@ -205,7 +232,7 @@ export const BatchGenformPublisherModal: React.FC<BatchGenformPublisherModalProp
           categoryTitleBn: `${CATEGORY_LABEL_BN[cat]} (যৌথ সাধারণ তথ্য)`,
           apps: groupApps,
           serialNo: serial,
-          paragraphs: buildCombinedParagraphs(groupApps, existingGenforms),
+          paragraphs: buildCombinedParagraphs(groupApps, existingGenforms, rt),
         };
       });
     }
@@ -230,7 +257,7 @@ export const BatchGenformPublisherModal: React.FC<BatchGenformPublisherModalProp
         categoryTitleBn: titleBn,
         apps: officerApps,
         serialNo: serial,
-        paragraphs: buildCombinedParagraphs(officerApps, existingGenforms),
+        paragraphs: buildCombinedParagraphs(officerApps, existingGenforms, 'officer'),
       });
     }
 
@@ -249,7 +276,7 @@ export const BatchGenformPublisherModal: React.FC<BatchGenformPublisherModalProp
         categoryTitleBn: titleBn,
         apps: sailorApps,
         serialNo: serial,
-        paragraphs: buildCombinedParagraphs(sailorApps, existingGenforms),
+        paragraphs: buildCombinedParagraphs(sailorApps, existingGenforms, 'sailor'),
       });
     }
 
@@ -313,26 +340,49 @@ export const BatchGenformPublisherModal: React.FC<BatchGenformPublisherModalProp
       }));
 
       const finalParagraphs = [...d.paragraphs];
-      if (mlrStatus === 'granted' && !finalParagraphs.some((p) => p.includes('রসদ ভাতা মঞ্জুর'))) {
-        finalParagraphs.push('রসদ ভাতা মঞ্জুর করা হইল');
+      if (
+        mlrStatus === 'granted' &&
+        !finalParagraphs.some(
+          (p) => p.includes('রসদ ভাতা মঞ্জুর') || p.includes('Messing & Living Ration (MLR)')
+        )
+      ) {
+        finalParagraphs.push(
+          d.rankType === 'officer'
+            ? 'Granted Messing & Living Ration (MLR).'
+            : 'রসদ ভাতা মঞ্জুর করা হইল'
+        );
       } else if (
         mlrStatus === 'cancelled' &&
-        !finalParagraphs.some((p) => p.includes('রসদ ভাতা বাতিল'))
+        !finalParagraphs.some(
+          (p) => p.includes('রসদ ভাতা বাতিল') || p.includes('Messing & Living Ration (MLR)')
+        )
       ) {
-        finalParagraphs.push('রসদ ভাতা বাতিল করা হইল');
+        finalParagraphs.push(
+          d.rankType === 'officer'
+            ? 'Cancelled Messing & Living Ration (MLR).'
+            : 'রসদ ভাতা বাতিল করা হইল'
+        );
       }
+
+      const leadRankOfficer = leadApp.applicant.rankEn
+        ? leadApp.applicant.rankEn.includes('BN')
+          ? leadApp.applicant.rankEn
+          : `${leadApp.applicant.rankEn}, BN`
+        : leadApp.applicant.rankBn || '';
 
       return {
         id: `gf_batch_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
         formNoBn: 'বাঃ নৌঃ - ২৩৮',
         formRefBn: 'এফ (পিএ)-২৩',
         pNo: leadApp.applicant.pNo,
-        nameEn: leadApp.applicant.nameEn || leadApp.applicant.nameBn,
+        nameEn: (leadApp.applicant.nameEn || leadApp.applicant.nameBn).toUpperCase(),
         nameBn: leadApp.applicant.nameBn || leadApp.applicant.nameEn,
         genformSlNo: d.serialNo,
         prefixType: d.rankType === 'officer' ? 'O/' : 'নৌ/',
         rankWithDecorations:
-          leadApp.applicant.rankEn || leadApp.applicant.rankBn || '',
+          d.rankType === 'officer'
+            ? leadRankOfficer
+            : leadApp.applicant.rankBn || leadApp.applicant.rankEn || '',
         paragraphs: finalParagraphs,
         timeType,
         effectiveDateTime,
@@ -342,7 +392,7 @@ export const BatchGenformPublisherModal: React.FC<BatchGenformPublisherModalProp
         signatureImageUrl,
         shipOrBaseBn,
         signDate,
-        annualCycle: annualCycle.cycleBn,
+        annualCycle: d.rankType === 'officer' ? annualCycle.cycleEn : annualCycle.cycleBn,
         annualCycleYear: currentYear,
         isManuallyEdited: true,
         applicationId: leadApp.id,
@@ -690,11 +740,26 @@ export const BatchGenformPublisherModal: React.FC<BatchGenformPublisherModalProp
                     className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs"
                   >
                     <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="px-2 py-0.5 rounded bg-blue-900 text-white font-mono font-bold text-[11px]">
                           #{toBengaliDigits(dIdx + 1)}
                         </span>
                         <span className="font-bold text-slate-900">{draft.labelBn}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded font-bold text-[10.5px] border ${
+                            draft.apps.length > 5
+                              ? 'bg-amber-100 text-amber-950 border-amber-300'
+                              : draft.apps.length > 1
+                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                              : 'bg-white text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {draft.apps.length > 5
+                            ? `${toBengaliDigits(draft.apps.length)} জন → অপর পৃষ্ঠা দ্রষ্টব্য + সংযুক্ত তালিকা`
+                            : draft.apps.length > 1
+                            ? `${toBengaliDigits(draft.apps.length)} জন → মূল জেনফর্মে সারি আকারে`
+                            : '১ জন → একক জেনফর্ম'}
+                        </span>
                       </div>
 
                       <div className="flex items-center gap-2">

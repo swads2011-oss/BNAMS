@@ -89,13 +89,27 @@ export function getGenformMembers(g: OfficialGenformDocument): GenformGroupMembe
 
 /**
  * Format each member line inside a joint Genform (up to 5 members):
- * Exact format: "সঃ সংখ্যা ২০১৫০৮৯৮ মোঃ হাবিবুর রহমান, এলরাইটার"
+ * - Sailor (বাংলা): "সঃ সংখ্যা ২০১৫০৮৯৮ মোঃ হাবিবুর রহমান, এলরাইটার"
+ * - Officer (English): "P.No 4083 NAYEEM MOHAMMAD MASHFIQ, Lt (Edn) BN"
  */
 export function formatGroupMemberLineBn(m: GenformGroupMember): string {
   const pNoBn = toBengaliDigits((m.pNo || '').trim());
   const name = (m.nameBn || m.nameEn || '').trim();
   const rank = (m.rankBn || m.rankEn || '').trim();
   return rank ? `সঃ সংখ্যা ${pNoBn} ${name}, ${rank}` : `সঃ সংখ্যা ${pNoBn} ${name}`;
+}
+
+export function formatGroupMemberLine(
+  m: GenformGroupMember,
+  isOfficer: boolean
+): string {
+  if (!isOfficer) {
+    return formatGroupMemberLineBn(m);
+  }
+  const pNo = toEnglishDigits((m.pNo || '').trim());
+  const name = (m.nameEn || m.nameBn || '').trim().toUpperCase();
+  const rank = (m.rankEn || m.rankBn || '').trim();
+  return rank ? `P.No ${pNo} ${name}, ${rank}` : `P.No ${pNo} ${name}`;
 }
 
 /**
@@ -143,6 +157,18 @@ export function mergeGenformDocuments(
     mergedMembers.push(m);
   }
 
+  const pickNonPlaceholder = (a?: string, b?: string, fallback?: string): string => {
+    const cleanA = (a || '').trim();
+    const cleanB = (b || '').trim();
+    if (cleanA && cleanA !== 'অপর পৃষ্ঠা দ্রষ্টব্য') return cleanA;
+    if (cleanB && cleanB !== 'অপর পৃষ্ঠা দ্রষ্টব্য') return cleanB;
+    return fallback || cleanA || cleanB || '';
+  };
+
+  const isOfficer =
+    base.prefixType === 'O/' || base.genformSlNo.startsWith('O/');
+  const leadMember = mergedMembers[0];
+
   const linkedIds = Array.from(
     new Set(
       [
@@ -160,6 +186,23 @@ export function mergeGenformDocuments(
 
   return {
     ...base,
+    nameEn: pickNonPlaceholder(
+      base.nameEn,
+      incoming.nameEn,
+      leadMember?.nameEn || leadMember?.nameBn
+    ),
+    nameBn: pickNonPlaceholder(
+      base.nameBn,
+      incoming.nameBn,
+      leadMember?.nameBn || leadMember?.nameEn
+    ),
+    rankWithDecorations: pickNonPlaceholder(
+      base.rankWithDecorations,
+      incoming.rankWithDecorations,
+      isOfficer
+        ? leadMember?.rankEn || leadMember?.rankBn
+        : leadMember?.rankBn || leadMember?.rankEn
+    ),
     groupMembers: mergedMembers.length > 1 ? mergedMembers : base.groupMembers,
     linkedApplicationIds: linkedIds.length > 0 ? linkedIds : base.linkedApplicationIds,
     paragraphs: mergedParagraphs,

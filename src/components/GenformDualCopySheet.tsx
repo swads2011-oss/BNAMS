@@ -1,7 +1,11 @@
 import React from 'react';
 import { GenformGroupMember, OfficialGenformDocument } from '../types/navy';
 import { GenformSingleCopy } from './GenformSingleCopy';
-import { getGenformMembers, toBengaliDigits } from '../utils/genformGenerator';
+import {
+  getGenformMembers,
+  toBengaliDigits,
+  toEnglishDigits,
+} from '../utils/genformGenerator';
 import { formatDateDMY } from '../utils/dateHelper';
 
 interface GenformDualCopySheetProps {
@@ -9,14 +13,16 @@ interface GenformDualCopySheetProps {
   isLastPage?: boolean;
 }
 
-const ROWS_PER_ATTACHMENT_PAGE = 26;
+export const GENFORM_ATTACHMENT_ROWS_PER_PAGE = 25;
 
 /**
  * GenformDualCopySheet:
  * Renders 2 identical copies of the official Genform (বাঃ নৌঃ -২৩৮ / এফ(পিএ)-২৩)
  * on 1 portrait sheet (8.5in x 13.5in with 0.5in margins).
- * When >5 applicants are included on the same Genform, appends separate continuation page(s)
- * listing all applicants in tabular format: "ক্রমিক / সঃ সংখ্যা / নাম ও পদবি".
+ * - 1 member: Direct header details on both copies.
+ * - 2-5 members: Stacked list in center cell of both copies.
+ * - >5 members: Displays "অপর পৃষ্ঠা দ্রষ্টব্য" on main sheet and appends continuation
+ *   attachment sheet(s) in tabular format ("ক্রমিক / সঃ সংখ্যা বা P.No / নাম ও পদবি").
  */
 export const GenformDualCopySheet: React.FC<GenformDualCopySheetProps> = ({
   genform,
@@ -30,8 +36,8 @@ export const GenformDualCopySheet: React.FC<GenformDualCopySheetProps> = ({
 
   const memberChunks: GenformGroupMember[][] = [];
   if (hasAttachment) {
-    for (let i = 0; i < members.length; i += ROWS_PER_ATTACHMENT_PAGE) {
-      memberChunks.push(members.slice(i, i + ROWS_PER_ATTACHMENT_PAGE));
+    for (let i = 0; i < members.length; i += GENFORM_ATTACHMENT_ROWS_PER_PAGE) {
+      memberChunks.push(members.slice(i, i + GENFORM_ATTACHMENT_ROWS_PER_PAGE));
     }
   }
 
@@ -90,7 +96,7 @@ export const GenformDualCopySheet: React.FC<GenformDualCopySheetProps> = ({
         memberChunks.map((chunk, chunkIdx) => {
           const isFinalAttachmentPage =
             isLastPage && chunkIdx === memberChunks.length - 1;
-          const startSerialIndex = chunkIdx * ROWS_PER_ATTACHMENT_PAGE;
+          const startSerialIndex = chunkIdx * GENFORM_ATTACHMENT_ROWS_PER_PAGE;
 
           return (
             <div
@@ -104,7 +110,7 @@ export const GenformDualCopySheet: React.FC<GenformDualCopySheetProps> = ({
                 width: '7.5in',
                 minHeight: '12.5in',
                 maxHeight: '12.5in',
-                padding: '0.12in 0.1in',
+                padding: '0.14in 0.12in',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
@@ -116,62 +122,79 @@ export const GenformDualCopySheet: React.FC<GenformDualCopySheetProps> = ({
               <div>
                 <div className="text-center border-b-2 border-black pb-2 mb-3 space-y-0.5">
                   <div className="text-[11px] font-bold">
-                    (সাধারণ তথ্য — অপর পৃষ্ঠা / সংযুক্ত তালিকা)
+                    {isOfficer
+                      ? '(GENERAL FORM — CONTINUATION / ATTACHED NOMINAL ROLL)'
+                      : '(সাধারণ তথ্য — অপর পৃষ্ঠা / সংযুক্ত তালিকা)'}
                   </div>
                   <div className="text-[13px] font-bold">
                     বাঃ নৌঃ -২৩৮ · এফ(পিএ)-২৩
                   </div>
                   <div className="flex items-center justify-between text-[11px] font-semibold pt-1">
                     <span>
-                      সাধারণ তথ্যের ক্রমিক নং:{' '}
+                      {isOfficer ? 'Genform Sl No: ' : 'সাধারণ তথ্যের ক্রমিক নং: '}
                       <strong className="tabular-nums">{genform.genformSlNo}</strong>
                     </span>
                     <span>
-                      জাহাজ / ঘাঁটি: <strong>{genform.shipOrBaseBn}</strong>
+                      {isOfficer ? 'Ship / Base: ' : 'জাহাজ / ঘাঁটি: '}
+                      <strong>{genform.shipOrBaseBn}</strong>
                     </span>
                     <span>
-                      তারিখ: <strong className="tabular-nums">{signDateFormatted}</strong>
+                      {isOfficer ? 'Date: ' : 'তারিখ: '}
+                      <strong className="tabular-nums">{signDateFormatted}</strong>
                     </span>
                   </div>
                   <div className="text-[10.5px] font-medium pt-0.5">
-                    সর্বমোট অন্তর্ভুক্ত সদস্য: {toBengaliDigits(members.length)} জন
-                    {memberChunks.length > 1
-                      ? ` (পৃষ্ঠা ${toBengaliDigits(chunkIdx + 1)} / ${toBengaliDigits(memberChunks.length)})`
-                      : ''}
+                    {isOfficer
+                      ? `Total Attached Officers: ${members.length}${
+                          memberChunks.length > 1
+                            ? ` (Page ${chunkIdx + 1} / ${memberChunks.length})`
+                            : ''
+                        }`
+                      : `সর্বমোট অন্তর্ভুক্ত সদস্য: ${toBengaliDigits(members.length)} জন${
+                          memberChunks.length > 1
+                            ? ` (পৃষ্ঠা ${toBengaliDigits(chunkIdx + 1)} / ${toBengaliDigits(
+                                memberChunks.length
+                              )})`
+                            : ''
+                        }`}
                   </div>
                 </div>
 
-                <table className="w-full border-collapse border border-black text-[11px]">
+                <table className="w-full border-collapse border border-black text-[10.5px]">
                   <thead>
                     <tr className="border-b border-black bg-white font-bold">
                       <th className="border border-black px-2 py-1.5 text-center w-20">
-                        ক্রমিক
+                        {isOfficer ? 'Sl No' : 'ক্রমিক'}
                       </th>
                       <th className="border border-black px-2 py-1.5 text-center w-36">
-                        সঃ সংখ্যা
+                        {isOfficer ? 'P.No' : 'সঃ সংখ্যা'}
                       </th>
                       <th className="border border-black px-3 py-1.5 text-left">
-                        নাম ও পদবি
+                        {isOfficer ? 'Name & Rank' : 'নাম ও পদবি'}
                       </th>
                     </tr>
                   </thead>
                   <tbody>
                     {chunk.map((m, rIdx) => {
                       const rowNum = startSerialIndex + rIdx + 1;
-                      const memberName = (m.nameBn || m.nameEn || '').trim();
-                      const memberRank = (m.rankBn || m.rankEn || '').trim();
+                      const memberName = isOfficer
+                        ? (m.nameEn || m.nameBn || '').trim().toUpperCase()
+                        : (m.nameBn || m.nameEn || '').trim();
+                      const memberRank = isOfficer
+                        ? (m.rankEn || m.rankBn || '').trim()
+                        : (m.rankBn || m.rankEn || '').trim();
                       const nameAndRank = memberRank
                         ? `${memberName}, ${memberRank}`
                         : memberName;
                       return (
                         <tr key={`${m.pNo}_${rowNum}`}>
-                          <td className="border border-black px-2 py-1.5 text-center font-semibold">
-                            {toBengaliDigits(rowNum)}
+                          <td className="border border-black px-2 py-1 text-center font-semibold">
+                            {isOfficer ? rowNum : toBengaliDigits(rowNum)}
                           </td>
-                          <td className="border border-black px-2 py-1.5 text-center font-bold">
-                            {toBengaliDigits(m.pNo)}
+                          <td className="border border-black px-2 py-1 text-center font-bold tabular-nums">
+                            {isOfficer ? toEnglishDigits(m.pNo) : toBengaliDigits(m.pNo)}
                           </td>
-                          <td className="border border-black px-3 py-1.5 font-medium">
+                          <td className="border border-black px-3 py-1 font-medium">
                             {nameAndRank}
                           </td>
                         </tr>
@@ -182,9 +205,11 @@ export const GenformDualCopySheet: React.FC<GenformDualCopySheetProps> = ({
               </div>
 
               {/* Footer Signatory matching main Genform */}
-              <div className="pt-4 flex items-end justify-between text-[10.5px]">
-                <div className="text-[9.5px]">
-                  * সাধারণ তথ্য নং {genform.genformSlNo} এর সংযুক্ত সদস্য তালিকা (অপর পৃষ্ঠা)।
+              <div className="pt-3 flex items-end justify-between text-[10.5px]">
+                <div className="text-[9.5px] max-w-[60%]">
+                  {isOfficer
+                    ? `* Continuation nominal roll attached to Genform Sl No. ${genform.genformSlNo} (Copies 1 & 2).`
+                    : `* সাধারণ তথ্য নং ${genform.genformSlNo} এর সংযুক্ত সদস্য তালিকা (অপর পৃষ্ঠা — কপি ১ ও ২ এর সহিত সংযুক্ত)।`}
                 </div>
                 <div className="text-center min-w-[180px]">
                   <div className="h-8 flex items-center justify-center mb-0.5">
@@ -206,7 +231,7 @@ export const GenformDualCopySheet: React.FC<GenformDualCopySheetProps> = ({
                     {genform.signatoryRole || 'for কমান্ডিং অফিসার'}
                   </div>
                   <div className="text-[9.5px] font-semibold leading-tight">
-                    {genform.shipOrBaseBn} · তারিখ {signDateFormatted}
+                    {genform.shipOrBaseBn} · {isOfficer ? 'Date' : 'তারিখ'} {signDateFormatted}
                   </div>
                 </div>
               </div>

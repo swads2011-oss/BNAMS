@@ -48,7 +48,13 @@ import {
   buildGenformVerificationUrl,
   readVerificationParamsFromLocation,
 } from './utils/genformVerification';
-import { cloudService, FRESH_RESET_MARKER } from './services/cloudService';
+import {
+  cloudService,
+  pickRicherAccount,
+  pickRicherApplication,
+  pickRicherGenform,
+} from './services/cloudService';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import navyBackgroundFleet from './assets/images/navy_background_1791978565608.jpg';
 
 const getLocalTodayIso = (): string => {
@@ -179,24 +185,8 @@ function AppContent() {
 
   const [isCloudSynced, setIsCloudSynced] = useState<boolean>(false);
 
-  // One-time clean local wipe of stale applications/genforms/drafts/logs while keeping all user accounts intact
+  // Load saved applications from LocalStorage without destructive auto-wipe
   const [applications, setApplications] = useState<Application[]>(() => {
-    const localCleanKey = `bn_local_clean_${FRESH_RESET_MARKER}`;
-    if (localStorage.getItem(localCleanKey) !== 'done') {
-      localStorage.removeItem('bn_genform_applications_v2');
-      localStorage.removeItem('bn_genforms_v2');
-      Object.keys(localStorage).forEach((k) => {
-        if (
-          k.startsWith('bn_audit_logs') ||
-          k.startsWith('bn_mlr_list_') ||
-          k.startsWith('bn_app_form_draft_')
-        ) {
-          localStorage.removeItem(k);
-        }
-      });
-      localStorage.setItem(localCleanKey, 'done');
-      return [];
-    }
     const saved = localStorage.getItem('bn_genform_applications_v2');
     if (saved) {
       try {
@@ -251,6 +241,39 @@ function AppContent() {
     return [];
   });
   const lastAutoDailySigRef = useRef<string>('');
+  const syncEpochRef = useRef<number>(0);
+  const recentLocalMutationRef = useRef<Map<string, number>>(new Map());
+  const genformsRef = useRef<OfficialGenformDocument[]>(genforms);
+  useEffect(() => {
+    genformsRef.current = genforms;
+  }, [genforms]);
+
+  const markLocalMutation = (
+    collection: 'accounts' | 'applications' | 'genforms' | 'mlrSheets' | 'dailyStates',
+    ids?: string | string[]
+  ) => {
+    syncEpochRef.current += 1;
+    const now = Date.now();
+    if (ids) {
+      const list = Array.isArray(ids) ? ids : [ids];
+      list.forEach((id) => {
+        if (id) recentLocalMutationRef.current.set(`${collection}:${id}`, now);
+      });
+    }
+  };
+
+  const isRecentlyMutatedLocally = (
+    collection: 'accounts' | 'applications' | 'genforms' | 'mlrSheets' | 'dailyStates',
+    id: string
+  ): boolean => {
+    if (!id) return false;
+    if (cloudService.hasPendingSync(collection, id)) return true;
+    const ts = recentLocalMutationRef.current.get(`${collection}:${id}`);
+    if (!ts) return false;
+    if (Date.now() - ts < 90_000) return true;
+    recentLocalMutationRef.current.delete(`${collection}:${id}`);
+    return false;
+  };
 
   // Modals & Active Views
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
@@ -323,36 +346,143 @@ function AppContent() {
     currentUser?.role === 'genform_cell_officers' ||
     currentUser?.role === 'genform_cell_sailors';
 
-  // Cloud Synchronization: Loads central database from server so any device can access registered users
+  // Cloud Synchronization: Non-destructive merge across Firestore + Express + localStorage
   useEffect(() => {
     let isMounted = true;
 
     const syncWithCloud = async () => {
+      const startEpoch = syncEpochRef.current;
       try {
         const cloudData = await cloudService.getCloudData();
-        if (cloudData && isMounted) {
-          setIsCloudSynced(true);
-          if (Array.isArray(cloudData.accounts) && cloudData.accounts.length > 0) {
-            const mergedAccounts = [...cloudData.accounts];
-            INITIAL_BASE_ACCOUNTS.forEach((initAcc) => {
-              if (!mergedAccounts.some((a) => a.pNo === initAcc.pNo || a.id === initAcc.id)) {
-                mergedAccounts.push(initAcc);
+        if (!cloudData || !isMounted) return;
+        // Abort merge if a local submit/issue occurred while the remote fetch was in-flight
+        if (syncEpochRef.current !== startEpoch) return;
+
+        setIsCloudSynced(true);
+
+        if (Array.isArray(cloudData.accounts) && cloudData.accounts.length > 0) {
+          setAccounts((prev) => {
+            const byPNo = new Map<string, UserRoleProfile>();
+            prev.forEach((acc) => {
+              if (!acc?.pNo || cloudService.isDeleted('accounts', acc.pNo)) return;
+              if (isRecentlyMutatedLocally('accounts', acc.pNo)) {
+                byPNo.set(acc.pNo.toLowerCase(), acc);
+              } else {
+                byPNo.set(acc.pNo.toLowerCase(), acc);
               }
             });
-            setAccounts(mergedAccounts);
-          }
-          if (Array.isArray(cloudData.applications)) {
-            setApplications(cloudData.applications);
-          }
-          if (Array.isArray(cloudData.genforms)) {
-            setGenforms(cloudData.genforms);
-          }
-          if (Array.isArray(cloudData.mlrSheets)) {
-            setMlrSheets(cloudData.mlrSheets);
-          }
-          if (Array.isArray(cloudData.dailyStates)) {
-            setDailyStates(cloudData.dailyStates);
-          }
+            cloudData.accounts.forEach((incoming) => {
+              if (!incoming?.pNo || cloudService.isDeleted('accounts', incoming.pNo)) return;
+              const key = incoming.pNo.toLowerCase();
+              const existing = byPNo.get(key);
+              if (existing && isRecentlyMutatedLocally('accounts', incoming.pNo)) {
+                byPNo.set(key, pickRicherAccount(incoming, existing));
+              } else {
+                byPNo.set(key, existing ? pickRicherAccount(existing, incoming) : incoming);
+              }
+            });
+            INITIAL_BASE_ACCOUNTS.forEach((initAcc) => {
+              const key = initAcc.pNo.toLowerCase();
+              if (!byPNo.has(key) && !cloudService.isDeleted('accounts', initAcc.pNo)) {
+                byPNo.set(key, initAcc);
+              }
+            });
+            return Array.from(byPNo.values());
+          });
+        }
+
+        if (Array.isArray(cloudData.applications)) {
+          setApplications((prev) => {
+            const byId = new Map<string, Application>();
+            cloudData.applications.forEach((incoming) => {
+              if (!incoming?.id || cloudService.isDeleted('applications', incoming.id)) return;
+              byId.set(incoming.id, incoming);
+            });
+            prev.forEach((localApp) => {
+              if (!localApp?.id || cloudService.isDeleted('applications', localApp.id)) return;
+              const remote = byId.get(localApp.id);
+              if (!remote) {
+                if (isRecentlyMutatedLocally('applications', localApp.id)) {
+                  byId.set(localApp.id, localApp);
+                }
+              } else {
+                byId.set(localApp.id, pickRicherApplication(remote, localApp));
+              }
+            });
+            return Array.from(byId.values()).sort((a, b) =>
+              (b.submissionDate || '').localeCompare(a.submissionDate || '')
+            );
+          });
+        }
+
+        if (Array.isArray(cloudData.genforms)) {
+          setGenforms((prev) => {
+            const byId = new Map<string, OfficialGenformDocument>();
+            cloudData.genforms.forEach((incoming) => {
+              if (!incoming?.id || cloudService.isDeleted('genforms', incoming.id)) return;
+              byId.set(incoming.id, incoming);
+            });
+            prev.forEach((localDoc) => {
+              if (!localDoc?.id || cloudService.isDeleted('genforms', localDoc.id)) return;
+              const remote = byId.get(localDoc.id);
+              if (!remote) {
+                if (isRecentlyMutatedLocally('genforms', localDoc.id)) {
+                  byId.set(localDoc.id, localDoc);
+                }
+              } else {
+                byId.set(localDoc.id, pickRicherGenform(remote, localDoc));
+              }
+            });
+            return consolidateGenformsBySerial(Array.from(byId.values()));
+          });
+        }
+
+        if (Array.isArray(cloudData.mlrSheets)) {
+          setMlrSheets((prev) => {
+            const byId = new Map<string, MonthlyMlrSheetRecord>();
+            cloudData.mlrSheets!.forEach((incoming) => {
+              if (!incoming?.id || cloudService.isDeleted('mlrSheets', incoming.id)) return;
+              byId.set(incoming.id, incoming);
+            });
+            prev.forEach((localSheet) => {
+              if (!localSheet?.id || cloudService.isDeleted('mlrSheets', localSheet.id)) return;
+              const remote = byId.get(localSheet.id);
+              if (!remote) {
+                if (isRecentlyMutatedLocally('mlrSheets', localSheet.id)) {
+                  byId.set(localSheet.id, localSheet);
+                }
+              } else if (
+                (localSheet.approvalStatus === 'approved' &&
+                  remote.approvalStatus !== 'approved') ||
+                (localSheet.updatedAt || '') > (remote.updatedAt || '')
+              ) {
+                byId.set(localSheet.id, localSheet);
+              }
+            });
+            return Array.from(byId.values());
+          });
+        }
+
+        if (Array.isArray(cloudData.dailyStates)) {
+          setDailyStates((prev) => {
+            const byId = new Map<string, DailyPersonnelStateRecord>();
+            cloudData.dailyStates!.forEach((incoming) => {
+              if (!incoming?.id || cloudService.isDeleted('dailyStates', incoming.id)) return;
+              byId.set(incoming.id, incoming);
+            });
+            prev.forEach((localDaily) => {
+              if (!localDaily?.id || cloudService.isDeleted('dailyStates', localDaily.id)) return;
+              const remote = byId.get(localDaily.id);
+              if (!remote) {
+                if (isRecentlyMutatedLocally('dailyStates', localDaily.id)) {
+                  byId.set(localDaily.id, localDaily);
+                }
+              } else if ((localDaily.updatedAt || '') > (remote.updatedAt || '')) {
+                byId.set(localDaily.id, localDaily);
+              }
+            });
+            return Array.from(byId.values());
+          });
         }
       } catch {
         // Fallback to local cache
@@ -361,41 +491,62 @@ function AppContent() {
 
     syncWithCloud();
 
-    // Poll every 8 seconds for multi-computer / mobile live sync
-    const pollInterval = setInterval(syncWithCloud, 8000);
+    const handleReconnectOrFocus = () => {
+      cloudService.flushPendingSync().then(() => syncWithCloud()).catch(() => {});
+    };
+
+    window.addEventListener('online', handleReconnectOrFocus);
+    window.addEventListener('focus', handleReconnectOrFocus);
+
+    // Poll every 25 seconds for cross-device live sync while conserving Firestore quota
+    const pollInterval = setInterval(syncWithCloud, 25000);
     return () => {
       isMounted = false;
       clearInterval(pollInterval);
+      window.removeEventListener('online', handleReconnectOrFocus);
+      window.removeEventListener('focus', handleReconnectOrFocus);
     };
   }, []);
 
-  // Sync to LocalStorage as instant local mirror
+  // Sync to LocalStorage as instant local mirror (guarded against storage quota errors)
   useEffect(() => {
-    localStorage.setItem('bn_base_accounts_v5', JSON.stringify(accounts));
+    try {
+      localStorage.setItem('bn_base_accounts_v5', JSON.stringify(accounts));
+    } catch {}
   }, [accounts]);
 
   useEffect(() => {
-    if (currentUser) {
-      sessionStorage.setItem('bn_current_user', JSON.stringify(currentUser));
-    } else {
-      sessionStorage.removeItem('bn_current_user');
-    }
+    try {
+      if (currentUser) {
+        sessionStorage.setItem('bn_current_user', JSON.stringify(currentUser));
+      } else {
+        sessionStorage.removeItem('bn_current_user');
+      }
+    } catch {}
   }, [currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('bn_genform_applications_v2', JSON.stringify(applications));
+    try {
+      localStorage.setItem('bn_genform_applications_v2', JSON.stringify(applications));
+    } catch {}
   }, [applications]);
 
   useEffect(() => {
-    localStorage.setItem('bn_genforms_v2', JSON.stringify(genforms));
+    try {
+      localStorage.setItem('bn_genforms_v2', JSON.stringify(genforms));
+    } catch {}
   }, [genforms]);
 
   useEffect(() => {
-    localStorage.setItem('bn_mlr_sheets_v1', JSON.stringify(mlrSheets));
+    try {
+      localStorage.setItem('bn_mlr_sheets_v1', JSON.stringify(mlrSheets));
+    } catch {}
   }, [mlrSheets]);
 
   useEffect(() => {
-    localStorage.setItem('bn_daily_states_v1', JSON.stringify(dailyStates));
+    try {
+      localStorage.setItem('bn_daily_states_v1', JSON.stringify(dailyStates));
+    } catch {}
   }, [dailyStates]);
 
   // Automatically save & maintain today's Daily Personnel State snapshot every day
@@ -496,8 +647,8 @@ function AppContent() {
 
   // Handle user creation by Admin -> Immediately stored in Cloud DB
   const handleRegisterAccount = (newAccount: UserRoleProfile) => {
-    const updated = [newAccount, ...accounts];
-    setAccounts(updated);
+    markLocalMutation('accounts', newAccount.pNo);
+    setAccounts((prev) => [newAccount, ...prev.filter((a) => a.pNo !== newAccount.pNo)]);
     cloudService.saveAccount(newAccount); // Universal Cloud sync
     setIsRegisterOpen(false);
     if (currentUser) {
@@ -513,6 +664,7 @@ function AppContent() {
 
   // Handle user edit/update by Admin -> Immediately stored in Cloud DB
   const handleUpdateAccount = (updatedAccount: UserRoleProfile) => {
+    markLocalMutation('accounts', updatedAccount.pNo);
     setAccounts((prev) =>
       prev.map((acc) => (acc.id === updatedAccount.id ? updatedAccount : acc))
     );
@@ -534,6 +686,7 @@ function AppContent() {
       );
       return;
     }
+    markLocalMutation('accounts');
     if (target) {
       cloudService.deleteAccount(target.pNo); // Universal Cloud sync
     }
@@ -586,6 +739,7 @@ function AppContent() {
 
   // Save or Approve Monthly MLR / TJRA / LRA Sheet to Cloud DB + LocalStorage
   const handleSaveMlrSheet = async (sheet: MonthlyMlrSheetRecord): Promise<boolean> => {
+    markLocalMutation('mlrSheets', sheet.id);
     setMlrSheets((prev) => {
       const idx = prev.findIndex((s) => s.id === sheet.id);
       if (idx >= 0) {
@@ -616,6 +770,7 @@ function AppContent() {
   // Delete saved Monthly MLR/TJRA/LRA sheet (Admin only)
   const handleDeleteMlrSheet = async (sheetId: string): Promise<boolean> => {
     if (!isAdmin) return false;
+    markLocalMutation('mlrSheets');
     setMlrSheets((prev) => prev.filter((s) => s.id !== sheetId));
     const ok = await cloudService.deleteMlrSheet(sheetId);
     if (currentUser) {
@@ -633,6 +788,7 @@ function AppContent() {
   // Delete saved Daily Personnel State record (Admin only)
   const handleDeleteDailyState = async (dateId: string) => {
     if (!isAdmin) return;
+    markLocalMutation('dailyStates');
     setDailyStates((prev) => prev.filter((d) => d.id !== dateId && d.date !== dateId));
     await cloudService.deleteDailyState(dateId);
     if (currentUser) {
@@ -648,7 +804,8 @@ function AppContent() {
 
   // Create new application
   const handleCreateApplication = (newApp: Application, stayOnTaDa: boolean = false) => {
-    setApplications([newApp, ...applications]);
+    markLocalMutation('applications', newApp.id);
+    setApplications((prev) => [newApp, ...prev.filter((a) => a.id !== newApp.id)]);
     cloudService.saveApplication(newApp); // Universal Cloud sync
     if (stayOnTaDa) {
       setActiveTaDaPreviewApp(newApp);
@@ -668,6 +825,7 @@ function AppContent() {
 
   // Save edited application
   const handleSaveEditedApplication = (updatedApp: Application) => {
+    markLocalMutation('applications', updatedApp.id);
     setApplications((prev) =>
       prev.map((app) => (app.id === updatedApp.id ? updatedApp : app))
     );
@@ -680,6 +838,7 @@ function AppContent() {
 
   // Delete application
   const handleDeleteApplication = (appId: string) => {
+    markLocalMutation('applications');
     setApplications((prev) => prev.filter((app) => app.id !== appId));
     cloudService.deleteApplication(appId); // Universal Cloud sync
     if (selectedApplication?.id === appId) {
@@ -692,6 +851,7 @@ function AppContent() {
 
   // Multi-tier forwarding application (DO Officers, ADO, DO Sailors, XO)
   const handleForward = (appId: string, comments: string, targetStage: string) => {
+    markLocalMutation('applications', appId);
     setApplications((prev) =>
       prev.map((app) => {
         if (app.id === appId) {
@@ -840,6 +1000,7 @@ function AppContent() {
         lastEditReason: trimmedReason,
       };
 
+      markLocalMutation('dailyStates', effectiveDate);
       setDailyStates((prev) => {
         const idx = prev.findIndex((d) => d.date === effectiveDate || d.id === effectiveDate);
         if (idx >= 0) {
@@ -879,8 +1040,12 @@ function AppContent() {
       }
       return acc;
     });
+    markLocalMutation('accounts', pNo);
+    markLocalMutation('dailyStates', todayIso);
     setAccounts(nextAccountsList);
-    localStorage.setItem('bn_base_accounts_v5', JSON.stringify(nextAccountsList));
+    try {
+      localStorage.setItem('bn_base_accounts_v5', JSON.stringify(nextAccountsList));
+    } catch {}
 
     if (savedTargetAccount) {
       cloudService.saveAccount(savedTargetAccount);
@@ -954,6 +1119,7 @@ function AppContent() {
 
   // Approve application (CO, XO, or Supply Officer for clothing items without Genform)
   const handleApprove = (appId: string, comments: string) => {
+    markLocalMutation('applications', appId);
     const isXO = currentUser?.role === 'executive_officer';
     const isSupplyOfficerUser = currentUser?.role === 'supply_officer';
 
@@ -1050,6 +1216,7 @@ function AppContent() {
       .map((app) => app.id);
 
     if (matchedIds.length === 0) return 0;
+    markLocalMutation('applications', matchedIds);
     const matchedSet = new Set(matchedIds);
 
     setApplications((prev) =>
@@ -1122,6 +1289,7 @@ function AppContent() {
 
   // Reject application
   const handleReject = (appId: string, reason: string) => {
+    markLocalMutation('applications', appId);
     setApplications((prev) =>
       prev.map((app) => {
         if (app.id === appId) {
@@ -1171,7 +1339,7 @@ function AppContent() {
       publishedDoc.genformSlNo,
       extractGenformCycleYear(publishedDoc)
     );
-    const existingMatch = genforms.find(
+    const existingMatch = genformsRef.current.find(
       (g) =>
         g.id === publishedDoc.id ||
         (incomingKey &&
@@ -1182,14 +1350,6 @@ function AppContent() {
       ? mergeGenformDocuments(existingMatch, publishedDoc)
       : publishedDoc;
 
-    setGenforms((prev) => {
-      if (existingMatch) {
-        return prev.map((g) => (g.id === existingMatch.id ? finalDoc : g));
-      }
-      return [finalDoc, ...prev];
-    });
-    cloudService.saveGenform(finalDoc); // Universal Cloud sync
-
     const targetAppIds = new Set(
       [
         ...(finalDoc.linkedApplicationIds || []),
@@ -1198,6 +1358,17 @@ function AppContent() {
         ...(publishedDoc.applicationId ? [publishedDoc.applicationId] : []),
       ].filter(Boolean)
     );
+
+    markLocalMutation('genforms', finalDoc.id);
+    markLocalMutation('applications', Array.from(targetAppIds));
+
+    setGenforms((prev) => {
+      if (existingMatch) {
+        return prev.map((g) => (g.id === existingMatch.id ? finalDoc : g));
+      }
+      return [finalDoc, ...prev];
+    });
+    cloudService.saveGenform(finalDoc); // Universal Cloud sync
 
     setApplications((prev) =>
       prev.map((app) => {
@@ -1239,6 +1410,7 @@ function AppContent() {
     ) {
       return;
     }
+    markLocalMutation('applications', appId);
 
     const todayDateStr = new Date().toISOString().split('T')[0];
     const trimmedRemarks = remarks.trim();
@@ -1287,7 +1459,7 @@ function AppContent() {
   const handleBatchPublishGenforms = (publishedDocs: OfficialGenformDocument[]) => {
     if (!publishedDocs || publishedDocs.length === 0) return;
 
-    const mergedAll = consolidateGenformsBySerial([...publishedDocs, ...genforms]);
+    const mergedAll = consolidateGenformsBySerial([...publishedDocs, ...genformsRef.current]);
     const docByAppId = new Map<string, OfficialGenformDocument>();
 
     publishedDocs.forEach((pDoc) => {
@@ -1313,17 +1485,21 @@ function AppContent() {
       appIds.forEach((id) => docByAppId.set(id, savedDoc));
     });
 
-    setGenforms(mergedAll);
-    mergedAll.forEach((doc) => {
-      const isTouched = publishedDocs.some(
+    const touchedDocs = mergedAll.filter((doc) =>
+      publishedDocs.some(
         (n) =>
           n.id === doc.id ||
           normalizeGenformSerialKey(n.genformSlNo, extractGenformCycleYear(n)) ===
             normalizeGenformSerialKey(doc.genformSlNo, extractGenformCycleYear(doc))
-      );
-      if (isTouched) {
-        cloudService.saveGenform(doc);
-      }
+      )
+    );
+
+    markLocalMutation('genforms', touchedDocs.map((d) => d.id));
+    markLocalMutation('applications', Array.from(docByAppId.keys()));
+
+    setGenforms(mergedAll);
+    touchedDocs.forEach((doc) => {
+      cloudService.saveGenform(doc);
     });
 
     setApplications((prev) =>
@@ -1354,28 +1530,27 @@ function AppContent() {
     }
 
     setBatchPublishingApps(null);
-    setLastIssuedDirectBatch(publishedDocs);
-    setActiveGenformView(publishedDocs[0]);
+    const previewBatch = touchedDocs.length > 0 ? touchedDocs : publishedDocs;
+    setLastIssuedDirectBatch(previewBatch);
+    setActiveGenformView(previewBatch[0]);
   };
 
   // Batch or Single MLR Grant / Cancel Genform issuance (Regulating Office & Genform Issue Cell)
   const handleBulkIssueGenforms = (newGenforms: OfficialGenformDocument[]) => {
     if (!newGenforms || newGenforms.length === 0) return;
-    setGenforms((prev) => {
-      const merged = consolidateGenformsBySerial([...newGenforms, ...prev]);
-      merged.forEach((doc) => {
-        if (
-          newGenforms.some(
-            (n) =>
-              n.id === doc.id ||
-              normalizeGenformSerialKey(n.genformSlNo, extractGenformCycleYear(n)) ===
-                normalizeGenformSerialKey(doc.genformSlNo, extractGenformCycleYear(doc))
-          )
-        ) {
-          cloudService.saveGenform(doc);
-        }
-      });
-      return merged;
+    const merged = consolidateGenformsBySerial([...newGenforms, ...genformsRef.current]);
+    const touchedDocs = merged.filter((doc) =>
+      newGenforms.some(
+        (n) =>
+          n.id === doc.id ||
+          normalizeGenformSerialKey(n.genformSlNo, extractGenformCycleYear(n)) ===
+            normalizeGenformSerialKey(doc.genformSlNo, extractGenformCycleYear(doc))
+      )
+    );
+    markLocalMutation('genforms', touchedDocs.map((d) => d.id));
+    setGenforms(merged);
+    touchedDocs.forEach((doc) => {
+      cloudService.saveGenform(doc);
     });
     if (currentUser) {
       logBrowseAction({
@@ -1391,21 +1566,19 @@ function AppContent() {
   // Direct Genform issuance for any officer or sailor at any time (Single, Multi-select, or Joint All-Together)
   const handleDirectIssueGenforms = (newDocs: OfficialGenformDocument[]) => {
     if (!newDocs || newDocs.length === 0) return;
-    setGenforms((prev) => {
-      const merged = consolidateGenformsBySerial([...newDocs, ...prev]);
-      merged.forEach((doc) => {
-        if (
-          newDocs.some(
-            (n) =>
-              n.id === doc.id ||
-              normalizeGenformSerialKey(n.genformSlNo, extractGenformCycleYear(n)) ===
-                normalizeGenformSerialKey(doc.genformSlNo, extractGenformCycleYear(doc))
-          )
-        ) {
-          cloudService.saveGenform(doc);
-        }
-      });
-      return merged;
+    const merged = consolidateGenformsBySerial([...newDocs, ...genformsRef.current]);
+    const touchedDocs = merged.filter((doc) =>
+      newDocs.some(
+        (n) =>
+          n.id === doc.id ||
+          normalizeGenformSerialKey(n.genformSlNo, extractGenformCycleYear(n)) ===
+            normalizeGenformSerialKey(doc.genformSlNo, extractGenformCycleYear(doc))
+      )
+    );
+    markLocalMutation('genforms', touchedDocs.map((d) => d.id));
+    setGenforms(merged);
+    touchedDocs.forEach((doc) => {
+      cloudService.saveGenform(doc);
     });
 
     if (currentUser) {
@@ -1422,8 +1595,9 @@ function AppContent() {
     }
 
     setIsDirectGenformOpen(false);
-    setLastIssuedDirectBatch(newDocs);
-    setActiveGenformView(newDocs[0]);
+    const previewBatch = touchedDocs.length > 0 ? touchedDocs : newDocs;
+    setLastIssuedDirectBatch(previewBatch);
+    setActiveGenformView(previewBatch[0]);
   };
 
   const openDirectGenformModal = (options?: {
@@ -1438,6 +1612,7 @@ function AppContent() {
   // Update existing Genform (Strictly Admin-only once issued)
   const handleUpdateGenform = (updatedDoc: OfficialGenformDocument) => {
     if (!isAdmin) return;
+    markLocalMutation('genforms', updatedDoc.id);
     const prevDoc = genforms.find((g) => g.id === updatedDoc.id);
     const oldSerialKey = prevDoc
       ? normalizeGenformSerialKey(prevDoc.genformSlNo, extractGenformCycleYear(prevDoc))
@@ -1481,6 +1656,7 @@ function AppContent() {
         ...(updatedDoc.applicationId ? [updatedDoc.applicationId] : []),
       ].filter(Boolean)
     );
+    markLocalMutation('applications', Array.from(linkedAppIds));
 
     setApplications((prev) =>
       prev.map((app) => {
@@ -1516,6 +1692,8 @@ function AppContent() {
   // Delete Genform (Strictly Admin-only)
   const handleDeleteGenform = (targetDoc: OfficialGenformDocument) => {
     if (!isAdmin) return;
+    markLocalMutation('genforms');
+    markLocalMutation('applications');
     const targetKey = normalizeGenformSerialKey(
       targetDoc.genformSlNo,
       extractGenformCycleYear(targetDoc)
@@ -1809,8 +1987,22 @@ function AppContent() {
                 }
                 onViewGenform={(app) => {
                   if (app.generatedGenform) {
+                    const consolidated = consolidateGenformsBySerial(genforms);
+                    const matched =
+                      consolidated.find(
+                        (g) =>
+                          g.id === app.generatedGenform?.id ||
+                          normalizeGenformSerialKey(
+                            g.genformSlNo,
+                            extractGenformCycleYear(g)
+                          ) ===
+                            normalizeGenformSerialKey(
+                              app.generatedGenform?.genformSlNo,
+                              extractGenformCycleYear(app.generatedGenform!)
+                            )
+                      ) || app.generatedGenform;
                     setGenformStartInEditMode(false);
-                    setActiveGenformView(app.generatedGenform);
+                    setActiveGenformView(matched);
                   }
                 }}
                 onEditApplication={(app) => setEditingApplication(app)}
@@ -2239,6 +2431,7 @@ export default function App() {
   return (
     <LanguageProvider>
       <AppContent />
+      <OfflineIndicator />
     </LanguageProvider>
   );
 }

@@ -225,86 +225,102 @@ export const BulkMlrGenformModal: React.FC<BulkMlrGenformModalProps> = ({
     const workingGenforms = [...genforms];
     const generated: OfficialGenformDocument[] = [];
 
-    // যদি 'একই যৌথ জেনফর্ম নং' নির্বাচিত থাকে এবং ১ জনের বেশি থাকে তবে একটিই যৌথ জেনফর্ম তৈরি হবে
+    // যদি 'একই যৌথ জেনফর্ম নং' নির্বাচিত থাকে এবং ১ জনের বেশি থাকে তবে কর্মকর্তা (O/) ও নাবিক (নৌ/) অনুযায়ী যৌথ জেনফর্ম তৈরি হবে
     if (serialMode === 'shared' && targets.length > 1) {
-      const lead = targets[0];
-      const allOfficers = targets.every((t) => t.type === 'officer');
-      const fallbackPrefix: 'O/' | 'নৌ/' = allOfficers ? 'O/' : 'নৌ/';
-      const serialToUse =
-        customSharedSerial.trim() ||
-        calculateNextGenformSerial(
-          allOfficers ? 'officer' : 'sailor',
-          workingGenforms,
-          targetYear
-        ).serial;
-      const prefixType: 'O/' | 'নৌ/' = serialToUse.startsWith('O/')
-        ? 'O/'
-        : fallbackPrefix;
-      const unitClean = (shipOrBaseBn || lead.baseUnitBn || 'বাঃ নৌঃ জাঃ নির্ভীক')
-        .split('(')[0]
-        .trim();
+      const officerTargets = targets.filter((t) => t.type === 'officer');
+      const sailorTargets = targets.filter((t) => t.type !== 'officer');
+      const branchGroups = [
+        ...(officerTargets.length > 0 ? [{ allOfficers: true, list: officerTargets }] : []),
+        ...(sailorTargets.length > 0 ? [{ allOfficers: false, list: sailorTargets }] : []),
+      ];
 
-      const paragraphs =
-        action === 'granted'
-          ? ['রসদ ভাতা মঞ্জুর করা হইল']
-          : ['রসদ ভাতা বাতিল করা হইল'];
+      branchGroups.forEach(({ allOfficers, list }, gIdx) => {
+        const lead = list[0];
+        const manualTrim = customSharedSerial.trim();
+        const manualMatchesBranch =
+          manualTrim &&
+          ((allOfficers && manualTrim.startsWith('O/')) ||
+            (!allOfficers && !manualTrim.startsWith('O/')));
 
-      const groupMembers = targets.map((person) => ({
-        pNo: person.pNo,
-        nameBn: person.nameBn || person.nameEn || '',
-        nameEn: person.nameEn || person.nameBn || '',
-        rankBn: person.rankBn || person.rank || '',
-        rankEn: person.rankEn || person.rank || '',
-      }));
+        const serialToUse = manualMatchesBranch
+          ? manualTrim
+          : calculateNextGenformSerial(
+              allOfficers ? 'officer' : 'sailor',
+              workingGenforms,
+              targetYear
+            ).serial;
+        const prefixType: 'O/' | 'নৌ/' = allOfficers ? 'O/' : 'নৌ/';
+        const unitClean = (shipOrBaseBn || lead.baseUnitBn || 'বাঃ নৌঃ জাঃ নির্ভীক')
+          .split('(')[0]
+          .trim();
 
-      const sharedDoc: OfficialGenformDocument = {
-        id: `gf_mlr_group_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        formNoBn: 'বাঃ নৌঃ - ২৩৮',
-        formRefBn: 'এফ (পিএ)-২৩',
-        pNo: lead.pNo,
-        nameEn:
-          targets.length > 5
-            ? 'অপর পৃষ্ঠা দ্রষ্টব্য'
-            : lead.nameEn || lead.nameBn,
-        nameBn:
-          targets.length > 5
-            ? 'অপর পৃষ্ঠা দ্রষ্টব্য'
-            : lead.nameBn || lead.nameEn,
-        genformSlNo: serialToUse,
-        prefixType,
-        rankWithDecorations:
-          targets.length > 5
-            ? 'অপর পৃষ্ঠা দ্রষ্টব্য'
-            : allOfficers
+        const paragraphs = allOfficers
+          ? [
+              action === 'granted'
+                ? 'Granted Messing & Living Ration (MLR).'
+                : 'Cancelled Messing & Living Ration (MLR).',
+            ]
+          : [
+              action === 'granted'
+                ? 'রসদ ভাতা মঞ্জুর করা হইল'
+                : 'রসদ ভাতা বাতিল করা হইল',
+            ];
+
+        const groupMembers = list.map((person) => ({
+          pNo: person.pNo,
+          nameBn: person.nameBn || person.nameEn || '',
+          nameEn: person.nameEn || person.nameBn || '',
+          rankBn: person.rankBn || person.rank || '',
+          rankEn: person.rankEn || person.rank || '',
+        }));
+
+        const sharedDoc: OfficialGenformDocument = {
+          id: `gf_mlr_group_${Date.now()}_${gIdx}_${Math.random().toString(36).slice(2, 6)}`,
+          formNoBn: 'বাঃ নৌঃ - ২৩৮',
+          formRefBn: 'এফ (পিএ)-২৩',
+          pNo: lead.pNo,
+          nameEn: (lead.nameEn || lead.nameBn).toUpperCase(),
+          nameBn: lead.nameBn || lead.nameEn,
+          genformSlNo: serialToUse,
+          prefixType,
+          rankWithDecorations: allOfficers
             ? lead.rankEn || lead.rank || 'Officer BN'
             : lead.rankBn || lead.rank || 'নাবিক',
-        paragraphs,
-        timeType,
-        effectiveDateTime: `${amPm} ${formattedEffDmy}`,
-        signatoryName,
-        signatoryRank,
-        signatoryRole,
-        shipOrBaseBn: shipOrBaseBn || unitClean,
-        signDate: formattedSignDate,
-        annualCycle: cycle.cycleBn,
-        annualCycleYear: targetYear,
-        groupMembers,
-        category: 'other',
-        categoryTitleBn:
-          action === 'granted'
-            ? `রসদ ভাতা (MLR) মঞ্জুর (${toBengaliDigits(targets.length)} জন যৌথ)`
-            : `রসদ ভাতা (MLR) বাতিল (${toBengaliDigits(targets.length)} জন যৌথ)`,
-        publishedAt: new Date().toISOString(),
-        mlrStatus: action,
-        mlrEffectiveDate: effectiveDate,
-      };
+          paragraphs,
+          timeType,
+          effectiveDateTime: `${amPm} ${formattedEffDmy}`,
+          signatoryName,
+          signatoryRank,
+          signatoryRole,
+          shipOrBaseBn: shipOrBaseBn || unitClean,
+          signDate: formattedSignDate,
+          annualCycle: allOfficers ? cycle.cycleEn : cycle.cycleBn,
+          annualCycleYear: targetYear,
+          groupMembers,
+          category: 'other',
+          categoryTitleBn:
+            action === 'granted'
+              ? `রসদ ভাতা (MLR) মঞ্জুর (${toBengaliDigits(list.length)} জন যৌথ)`
+              : `রসদ ভাতা (MLR) বাতিল (${toBengaliDigits(list.length)} জন যৌথ)`,
+          publishedAt: new Date().toISOString(),
+          mlrStatus: action,
+          mlrEffectiveDate: effectiveDate,
+        };
 
-      generated.push(sharedDoc);
+        workingGenforms.unshift(sharedDoc);
+        generated.push(sharedDoc);
+      });
+
       onIssueGenforms(generated);
       setIssuedBanner({
-        count: 1,
+        count: targets.length,
         action,
-        serialsPreview: `${serialToUse} (${toBengaliDigits(targets.length)} জন সদস্যের ১টি যৌথ জেনফর্ম)`,
+        serialsPreview: generated
+          .map(
+            (g) =>
+              `${g.genformSlNo} (${toBengaliDigits(g.groupMembers?.length || 1)} জন যৌথ)`
+          )
+          .join(', '),
       });
       return;
     }
@@ -325,17 +341,24 @@ export const BulkMlrGenformModal: React.FC<BulkMlrGenformModalProps> = ({
       const prefixType: 'O/' | 'নৌ/' = serialToUse.startsWith('O/') ? 'O/' : isOfficer ? 'O/' : 'নৌ/';
       const unitClean = (person.baseUnitBn || shipOrBaseBn).split('(')[0].trim();
 
-      const paragraphs =
-        action === 'granted'
-          ? ['রসদ ভাতা মঞ্জুর করা হইল']
-          : ['রসদ ভাতা বাতিল করা হইল'];
+      const paragraphs = isOfficer
+        ? [
+            action === 'granted'
+              ? 'Granted Messing & Living Ration (MLR).'
+              : 'Cancelled Messing & Living Ration (MLR).',
+          ]
+        : [
+            action === 'granted'
+              ? 'রসদ ভাতা মঞ্জুর করা হইল'
+              : 'রসদ ভাতা বাতিল করা হইল',
+          ];
 
       const newDoc: OfficialGenformDocument = {
         id: `gf_mlr_${person.pNo}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         formNoBn: 'বাঃ নৌঃ - ২৩৮',
         formRefBn: 'এফ (পিএ)-২৩',
         pNo: person.pNo,
-        nameEn: person.nameEn || person.nameBn,
+        nameEn: (person.nameEn || person.nameBn).toUpperCase(),
         nameBn: person.nameBn || person.nameEn,
         genformSlNo: serialToUse,
         prefixType,
@@ -359,7 +382,7 @@ export const BulkMlrGenformModal: React.FC<BulkMlrGenformModalProps> = ({
         signatoryRole,
         shipOrBaseBn: shipOrBaseBn || unitClean,
         signDate: formattedSignDate,
-        annualCycle: cycle.cycleBn,
+        annualCycle: isOfficer ? cycle.cycleEn : cycle.cycleBn,
         annualCycleYear: targetYear,
         category: 'other',
         categoryTitleBn:

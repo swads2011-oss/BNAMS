@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { UserRoleProfile } from '../types/navy';
 import { Users, Plus, LogOut, KeyRound, Shield, User, Globe, Camera, PenTool, Receipt, Calculator, Stamp } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type MainTabType = 'dashboard' | 'applications' | 'new_app' | 'ta_da' | 'ta_da_manual' | 'archive' | 'directory' | 'logs';
 
@@ -99,6 +100,9 @@ export const Header: React.FC<HeaderProps> = ({
                 <span>{language === 'bn' ? 'স্বাক্ষর ও প্রোফাইল' : 'Signature'}</span>
               </button>
             )}
+
+            {/* PWA Install App Button (automatically hides when installed/standalone) */}
+            <PWAInstallButton variant="header" />
 
             {/* Language Switcher Button */}
             <button

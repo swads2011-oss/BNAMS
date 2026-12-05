@@ -108,7 +108,7 @@ export const GenformPublisherModal: React.FC<GenformPublisherModalProps> = ({
   const [extraMembers, setExtraMembers] = useState<GenformGroupMember[]>([]);
   const [extraMemberSearch, setExtraMemberSearch] = useState('');
 
-  // Approved applications waiting for Genform that can be bundled into this same Genform
+  // Approved applications waiting for Genform that can be bundled into this same Genform (same branch: Officer with Officer, Sailor with Sailor)
   const bundleableApps = useMemo(() => {
     return allApplications.filter(
       (a) =>
@@ -116,16 +116,19 @@ export const GenformPublisherModal: React.FC<GenformPublisherModalProps> = ({
         a.status === 'approved' &&
         a.category !== 'ta_da' &&
         !isSupplyClothingApplication(a) &&
+        a.applicant.type === application.applicant.type &&
         a.applicant.pNo.toLowerCase() !== application.applicant.pNo.toLowerCase()
     );
-  }, [allApplications, application.id, application.applicant.pNo]);
+  }, [allApplications, application.id, application.applicant.pNo, application.applicant.type]);
 
-  // Other eligible personnel accounts (can also be bundled manually into the same Genform)
+  // Other eligible personnel accounts of same branch (can also be bundled manually into the same Genform)
   const bundleablePersonnel = useMemo(() => {
     const q = extraMemberSearch.trim().toLowerCase();
     return accounts
       .filter((acc) => {
-        if (acc.role !== 'applicant_officer' && acc.role !== 'applicant_sailor') return false;
+        if (isOfficer ? acc.role !== 'applicant_officer' : acc.role !== 'applicant_sailor') {
+          return false;
+        }
         if (acc.pNo.toLowerCase() === application.applicant.pNo.toLowerCase()) return false;
         if (!q) return true;
         return (
@@ -136,7 +139,7 @@ export const GenformPublisherModal: React.FC<GenformPublisherModalProps> = ({
         );
       })
       .slice(0, 20);
-  }, [accounts, application.applicant.pNo, extraMemberSearch]);
+  }, [accounts, application.applicant.pNo, extraMemberSearch, isOfficer]);
 
   const toggleExtraMember = (member: GenformGroupMember, sourceApp?: Application) => {
     const alreadyExists = extraMembers.some(
@@ -155,8 +158,12 @@ export const GenformPublisherModal: React.FC<GenformPublisherModalProps> = ({
         undefined,
         existingGenforms
       );
+      const idLabel =
+        sourceApp.applicant.type === 'officer'
+          ? `P.No ${sourceApp.applicant.pNo}`
+          : `সঃ সংখ্যা ${toBengaliDigits(sourceApp.applicant.pNo)}`;
       const tagged = generated.paragraphs
-        .map((p) => `[${sourceApp.applicant.type === 'officer' ? 'P.' : 'O.'}${sourceApp.applicant.pNo}] ${p.trim()}`)
+        .map((p) => `[${idLabel}] ${p.trim()}`)
         .filter((p) => p.trim().length > 0);
       setParagraphs((prev) => Array.from(new Set([...prev, ...tagged])));
     }
@@ -180,6 +187,11 @@ export const GenformPublisherModal: React.FC<GenformPublisherModalProps> = ({
   });
 
   const buildMlrClause = (status: 'granted' | 'cancelled') => {
+    if (isOfficer) {
+      return status === 'granted'
+        ? 'Granted Messing & Living Ration (MLR).'
+        : 'Cancelled Messing & Living Ration (MLR).';
+    }
     return status === 'granted'
       ? 'রসদ ভাতা মঞ্জুর করা হইল'
       : 'রসদ ভাতা বাতিল করা হইল';
@@ -291,7 +303,7 @@ export const GenformPublisherModal: React.FC<GenformPublisherModalProps> = ({
     signatureImageUrl,
     shipOrBaseBn: shipOrBase,
     signDate,
-    annualCycle: annualCycle.cycleBn,
+    annualCycle: isOfficer ? annualCycle.cycleEn : annualCycle.cycleBn,
     annualCycleYear: currentYear,
     isManuallyEdited: isManualSerial || genformSerial !== autoSerialObj.serial,
     groupMembers: combinedGroupMembers,
@@ -625,12 +637,31 @@ export const GenformPublisherModal: React.FC<GenformPublisherModalProps> = ({
                       একের অধিক আবেদনকারীর যৌথ জেনফর্ম (একই ক্রমিক নং = ১টি জেনফর্ম)
                     </h4>
                     <p className="text-[11px] text-slate-600">
-                      সর্বোচ্চ ৫ জন পর্যন্ত মূল ফরমে (সঃ সংখ্যা + নাম, পদবি) এবং ৫ জনের অধিক হলে স্বয়ংক্রিয়ভাবে "অপর পৃষ্ঠা দ্রষ্টব্য" হয়ে আলাদা পৃষ্ঠায় ক্রমিক / সঃ সংখ্যা / নাম ও পদবি টেবিলে বসবে।
+                      {isOfficer
+                        ? 'সর্বোচ্চ ৫ জন কর্মকর্তা পর্যন্ত মূল ফরমে (P.No + Name, Rank ইংরেজিতে) এবং ৫ জনের অধিক হলে স্বয়ংক্রিয়ভাবে "অপর পৃষ্ঠা দ্রষ্টব্য" হয়ে আলাদা পৃষ্ঠায় তালিকা বসবে।'
+                        : 'সর্বোচ্চ ৫ জন পর্যন্ত মূল ফরমে (সঃ সংখ্যা + নাম, পদবি) এবং ৫ জনের অধিক হলে স্বয়ংক্রিয়ভাবে "অপর পৃষ্ঠা দ্রষ্টব্য" হয়ে আলাদা পৃষ্ঠায় ক্রমিক / সঃ সংখ্যা / নাম ও পদবি টেবিলে বসবে।'}
                     </p>
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold">
-                    মোট সদস্য: {toBengaliDigits(combinedGroupMembers.length)} জন
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold">
+                      মোট সদস্য: {toBengaliDigits(previewGenform.groupMembers?.length || combinedGroupMembers.length)} জন
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold text-[10.5px] border ${
+                        (previewGenform.groupMembers?.length || combinedGroupMembers.length) > 5
+                          ? 'bg-amber-100 text-amber-950 border-amber-300'
+                          : (previewGenform.groupMembers?.length || combinedGroupMembers.length) > 1
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : 'bg-slate-100 text-slate-700 border-slate-300'
+                      }`}
+                    >
+                      {(previewGenform.groupMembers?.length || combinedGroupMembers.length) > 5
+                        ? '৫+ জন → অপর পৃষ্ঠা দ্রষ্টব্য + সংযুক্ত তালিকা'
+                        : (previewGenform.groupMembers?.length || combinedGroupMembers.length) > 1
+                        ? '২–৫ জন → মূল জেনফর্মে যৌথ তালিকা'
+                        : '১ জন → একক জেনফর্ম'}
+                    </span>
+                  </div>
                 </div>
 
                 {bundleableApps.length > 0 && (

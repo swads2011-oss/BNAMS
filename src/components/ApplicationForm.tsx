@@ -572,7 +572,7 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({
     }
   }, [draftStorageKey]);
 
-  // Automatically save form content to localStorage every 30 seconds
+  // Automatically save form draft to localStorage (debounced 2s + flush on unload/unmount)
   useEffect(() => {
     const saveDraftIfDirty = () => {
       try {
@@ -590,9 +590,12 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({
       }
     };
 
-    const intervalId = window.setInterval(saveDraftIfDirty, 30000);
+    const intervalId = window.setInterval(saveDraftIfDirty, 2000);
+    window.addEventListener('beforeunload', saveDraftIfDirty);
     return () => {
+      saveDraftIfDirty();
       window.clearInterval(intervalId);
+      window.removeEventListener('beforeunload', saveDraftIfDirty);
     };
   }, [draftStorageKey]);
 
