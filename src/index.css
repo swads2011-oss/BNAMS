@@ -1,0 +1,260 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Calibri', 'Nikosh', 'NikoshBAN', 'Noto Sans Bengali', 'Noto Serif Bengali', sans-serif;
+  --font-serif: 'Calibri', 'Nikosh', 'NikoshBAN', 'Noto Serif Bengali', 'Noto Sans Bengali', serif;
+  --font-mono: 'Calibri', 'Nikosh', 'NikoshBAN', 'Noto Sans Bengali', 'Noto Serif Bengali', sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  input,
+  textarea,
+  select,
+  button {
+    font-family: 'Calibri', 'Nikosh', 'NikoshBAN', 'Noto Sans Bengali', 'Noto Serif Bengali', sans-serif;
+  }
+}
+
+.font-nikosh {
+  font-family: 'Calibri', 'Nikosh', 'NikoshBAN', 'Noto Serif Bengali', 'Noto Sans Bengali', serif;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  
+  html, body {
+    font-family: 'Calibri', 'Nikosh', 'NikoshBAN', 'Noto Sans Bengali', 'Noto Serif Bengali', sans-serif !important;
+    background: white !important;
+    background-image: none !important;
+    color: black !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body, table, th, td, p, div, span, h1, h2, h3, h4, h5, h6 {
+    font-family: 'Calibri', 'Nikosh', 'NikoshBAN', 'Noto Sans Bengali', 'Noto Serif Bengali', sans-serif !important;
+  }
+
+  /* Page dimension: 8.5 inches width x 13.5 inches height (Portrait), 0.5 inch margins */
+  @page {
+    size: 8.5in 13.5in;
+    margin: 0.5in;
+  }
+
+  .genform-page-sheet {
+    width: 7.5in !important;
+    height: 12.5in !important;
+    max-height: 12.5in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: white !important;
+    background-image: none !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  .genform-page-sheet.genform-last-sheet {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  @page state-a4-landscape {
+    size: A4 landscape;
+    margin: 9mm 10mm;
+  }
+
+  /* Isolated Pure-Table State Sheet Print Mode (Zero graphics, hides main app UI, A4 Landscape) */
+  body.state-sheet-modal-open #root {
+    display: none !important;
+  }
+
+  body.state-sheet-modal-open #state-sheet-portal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.state-sheet-modal-open #state-sheet-portal .state-sheet-dialog {
+    page: state-a4-landscape;
+    position: static !important;
+    max-width: none !important;
+    width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  body.state-sheet-modal-open #state-sheet-portal .state-sheet-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  body.state-sheet-modal-open .state-separate-section-1 {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  @page tada-legal-landscape {
+    size: 13.5in 8.5in;
+    margin: 9mm 9mm 7mm 13mm;
+  }
+
+  /* TA/DA Form Page Breaks (বা সে ফ গ - ১৭১৫ — Exact 13.5in x 8.5in PDF dimensions, Full 2 Pages, Zero Half-Blank Gap) */
+  body.tada-sheet-modal-open #root {
+    display: none !important;
+  }
+
+  body.tada-sheet-modal-open #tada-sheet-portal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.tada-sheet-modal-open .tada-scroll-outer,
+  body.tada-sheet-modal-open .tada-scroll-inner {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: white !important;
+  }
+
+  .tada-form-page {
+    page: tada-legal-landscape;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    height: 7.78in !important;
+    min-height: 7.78in !important;
+    max-height: 7.78in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  .tada-form-page-1 {
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .tada-form-page-2 {
+    page-break-before: auto !important;
+    break-before: auto !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* Biodata A4 Portrait Isolated Print Mode */
+  @page biodata-a4-portrait {
+    size: A4 portrait;
+    margin: 10mm 12mm;
+  }
+
+  body.biodata-sheet-modal-open #root {
+    display: none !important;
+  }
+
+  body.biodata-sheet-modal-open #biodata-sheet-portal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.biodata-sheet-modal-open .biodata-sheet-dialog {
+    page: biodata-a4-portrait;
+    position: static !important;
+    max-width: none !important;
+    width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  body.biodata-sheet-modal-open .biodata-sheet-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  /* Monthly MLR List A4 Landscape Isolated Print Mode */
+  @page mlr-a4-landscape {
+    size: A4 landscape;
+    margin: 8mm 8mm 12mm 8mm;
+  }
+
+  body.mlr-sheet-modal-open #root {
+    display: none !important;
+  }
+
+  body.mlr-sheet-modal-open #mlr-sheet-portal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.mlr-sheet-modal-open .mlr-sheet-dialog {
+    page: mlr-a4-landscape;
+    position: static !important;
+    max-width: none !important;
+    width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  body.mlr-sheet-modal-open .mlr-sheet-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+}
+
+

@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Bangladesh Navy base personnel account and credential profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "pNo": { "type": "string", "maxLength": 64 },
+        "nameBn": { "type": "string", "maxLength": 200 },
+        "nameEn": { "type": "string", "maxLength": 200 },
+        "rank": { "type": "string", "maxLength": 64 },
+        "rankBn": { "type": "string", "maxLength": 64 },
+        "rankEn": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "maxLength": 32 },
+        "branchBn": { "type": "string", "maxLength": 100 },
+        "branchEn": { "type": "string", "maxLength": 100 },
+        "appointmentBn": { "type": "string", "maxLength": 200 },
+        "baseUnitBn": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 128 },
+        "pin": { "type": "string", "maxLength": 64 },
+        "role": { "type": "string", "maxLength": 64 },
+        "roleTitleBn": { "type": "string", "maxLength": 128 },
+        "joinedDate": { "type": "string", "maxLength": 64 },
+        "badge": { "type": "string", "maxLength": 64 },
+        "photoUrl": { "type": "string", "maxLength": 2000000 },
+        "signatureUrl": { "type": "string", "maxLength": 2000000 },
+        "payGrade": { "type": "string", "maxLength": 64 },
+        "payGradeNum": { "type": "number" },
+        "basicPay": { "type": "string", "maxLength": 64 },
+        "payScale": { "type": "string", "maxLength": 128 },
+        "bankName": { "type": "string", "maxLength": 256 },
+        "bankAccountNo": { "type": "string", "maxLength": 128 },
+        "spouseName": { "type": "string", "maxLength": 200 },
+        "spouseNameEn": { "type": "string", "maxLength": 200 },
+        "childrenList": { "type": "array" },
+        "educationRecords": { "type": "array" },
+        "courseRecords": { "type": "array" },
+        "residenceType": { "type": "string", "maxLength": 32 },
+        "dutyPostingType": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "pNo", "nameBn", "role", "pin"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Leave, transfer, and administrative application in command chain",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "trackingNumber": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "maxLength": 64 },
+        "urgency": { "type": "string", "maxLength": 64 },
+        "submissionDate": { "type": "string", "maxLength": 64 },
+        "titleBn": { "type": "string", "maxLength": 256 },
+        "titleEn": { "type": "string", "maxLength": 256 },
+        "applicantPhotoUrl": { "type": "string", "maxLength": 2000000 }
+      },
+      "required": ["id", "trackingNumber", "category", "status", "submissionDate"]
+    },
+    "OfficialGenformDocument": {
+      "title": "OfficialGenformDocument",
+      "description": "Official Bangladesh Navy Genform (Form BN-238) order",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "linkedApplicationIds": { "type": "array" },
+        "groupMembers": { "type": "array" },
+        "formNoBn": { "type": "string", "maxLength": 64 },
+        "formRefBn": { "type": "string", "maxLength": 64 },
+        "pNo": { "type": "string", "maxLength": 64 },
+        "nameEn": { "type": "string", "maxLength": 200 },
+        "nameBn": { "type": "string", "maxLength": 200 },
+        "genformSlNo": { "type": "string", "maxLength": 64 },
+        "prefixType": { "type": "string", "maxLength": 16 },
+        "rankWithDecorations": { "type": "string", "maxLength": 200 },
+        "timeType": { "type": "string", "maxLength": 32 },
+        "effectiveDateTime": { "type": "string", "maxLength": 64 },
+        "signatoryName": { "type": "string", "maxLength": 200 },
+        "signatoryRank": { "type": "string", "maxLength": 64 },
+        "signatoryRole": { "type": "string", "maxLength": 100 },
+        "signatureImageUrl": { "type": "string", "maxLength": 2000000 },
+        "shipOrBaseBn": { "type": "string", "maxLength": 200 },
+        "signDate": { "type": "string", "maxLength": 64 },
+        "annualCycle": { "type": "string", "maxLength": 64 },
+        "mlrStatus": { "type": "string", "maxLength": 32 },
+        "mlrEffectiveDate": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "pNo", "nameEn", "genformSlNo", "signatoryName", "signDate"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Audit security log of user accesses and actions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "pNo": { "type": "string", "maxLength": 64 },
+        "userName": { "type": "string", "maxLength": 200 },
+        "userRole": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 256 },
+        "pageOrFeature": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "deviceType": { "type": "string", "maxLength": 64 },
+        "deviceDetails": { "type": "string", "maxLength": 256 },
+        "ipAddress": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "pNo", "userName", "action", "timestamp"]
+    },
+    "MonthlyMlrSheet": {
+      "title": "MonthlyMlrSheet",
+      "description": "Monthly approved MLR, TJRA & LRA entitlement sheet persisted per month",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "month": { "type": "number" },
+        "year": { "type": "number" },
+        "rankFilter": { "type": "string", "maxLength": 32 },
+        "divisionTitle": { "type": "string", "maxLength": 200 },
+        "reportDate": { "type": "string", "maxLength": 64 },
+        "rows": { "type": "array" },
+        "approvalStatus": { "type": "string", "maxLength": 32 },
+        "approvedByName": { "type": "string", "maxLength": 200 },
+        "approvedByRank": { "type": "string", "maxLength": 64 },
+        "approvedByPNo": { "type": "string", "maxLength": 64 },
+        "approvedAt": { "type": "string", "maxLength": 64 },
+        "updatedByName": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "editHistory": { "type": "array" },
+        "lastEditReason": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "month", "year", "approvalStatus", "updatedAt"]
+    },
+    "DailyPersonnelState": {
+      "title": "DailyPersonnelState",
+      "description": "Daily archived personnel attendance and service state snapshot keyed by date YYYY-MM-DD",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string", "maxLength": 32 },
+        "records": { "type": "array" },
+        "summary": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedByName": { "type": "string", "maxLength": 200 },
+        "updatedByPNo": { "type": "string", "maxLength": 64 },
+        "editHistory": { "type": "array" },
+        "lastEditReason": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "date", "records", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/accounts/{accountId}": {
+      "schema": "UserAccount",
+      "description": "Registered Bangladesh Navy personnel accounts"
+    },
+    "/applications/{applicationId}": {
+      "schema": "Application",
+      "description": "Submitted leave, transfer, and administrative applications"
+    },
+    "/genforms/{genformId}": {
+      "schema": "OfficialGenformDocument",
+      "description": "Promulgated Form BN-238 General Information documents"
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Audit trails and access logs"
+    },
+    "/mlr_sheets/{sheetId}": {
+      "schema": "MonthlyMlrSheet",
+      "description": "Monthly MLR, TJRA & LRA approved and draft sheets"
+    },
+    "/daily_states/{dateId}": {
+      "schema": "DailyPersonnelState",
+      "description": "Daily personnel attendance and status snapshots archived by date"
+    }
+  }
+}

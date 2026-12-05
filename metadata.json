@@ -1,0 +1,10 @@
+{
+  "name": "Bangladesh Navy Genform Automation Portal",
+  "description": "বাংলাদেশ নৌবাহিনীর কর্মকর্তা ও নাবিকদের বদলি, ছুটি, বিবাহ, শিক্ষা সহায়ক ভাতা ও অবসর সংক্রান্ত আবেদন ব্যবস্থাপনা ও স্বয়ংক্রিয় জেনফর্ম (Genform) প্রকাশনা প্ল্যাটফর্ম।",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
